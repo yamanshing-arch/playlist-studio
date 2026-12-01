@@ -2497,6 +2497,175 @@ let isSearchingCreator = false;
       }
     }
 
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    let collabQueue = [];
+    let isBuildingCollabQueue = false;
+
+    function toggleCollabQueueById(id) {
+      const existingIdx = collabQueue.findIndex(item => item.id === id);
+      if (existingIdx !== -1) {
+        collabQueue.splice(existingIdx, 1);
+      } else {
+        const pl = creatorPlaylists.find(p => p.id === id);
+        if (!pl) return;
+        collabQueue.push({
+          id: pl.id,
+          title: pl.snippet?.title || "Untitled Playlist",
+          channelTitle: currentCreatorData?.snippet?.title || pl.snippet?.channelTitle || "Creator",
+          count: parseInt(pl.contentDetails?.itemCount || 0, 10),
+          thumb: pl.snippet?.thumbnails?.medium?.url || pl.snippet?.thumbnails?.default?.url || ""
+        });
+      }
+      renderCollabQueue();
+      renderCreatorList();
+    }
+
+    function removeFromCollabQueue(id) {
+      collabQueue = collabQueue.filter(item => item.id !== id);
+      renderCollabQueue();
+      renderCreatorList();
+    }
+
+    function clearCollabQueue() {
+      if (collabQueue.length === 0) return;
+      collabQueue = [];
+      const titleInput = document.getElementById("collabQueueTitleInput");
+      if (titleInput) titleInput.value = "";
+      renderCollabQueue();
+      renderCreatorList();
+    }
+
+    function renderCollabQueue() {
+      const panel = document.getElementById("collabQueuePanel");
+      const list = document.getElementById("collabQueueList");
+      const badge = document.getElementById("collabQueueCountBadge");
+      const quotaBar = document.getElementById("collabQueueQuotaBar");
+      if (!panel || !list) return;
+
+      if (collabQueue.length === 0) {
+        panel.classList.add("hidden");
+        list.innerHTML = "";
+        return;
+      }
+
+      panel.classList.remove("hidden");
+      if (badge) {
+        badge.innerText = `${collabQueue.length} ${collabQueue.length === 1 ? "playlist" : "playlists"}`;
+      }
+
+      const totalVideos = collabQueue.reduce((sum, item) => sum + (item.count || 0), 0);
+      const estUnits = totalVideos > 0 ? 50 + (totalVideos * 50) : 0;
+      if (quotaBar) {
+        quotaBar.innerHTML = `<span class="text-slate-400">Est. Quota Cost:</span> <span class="font-bold text-purple-300">${estUnits > 0 ? "~" : ""}${estUnits.toLocaleString()} units (${totalVideos.toLocaleString()} ${totalVideos === 1 ? "video" : "videos"})</span>`;
+      }
+
+      list.innerHTML = "";
+      collabQueue.forEach(item => {
+        const safeId = escapeHtml(item.id);
+        const safeTitle = escapeHtml(item.title);
+        const safeChannel = escapeHtml(item.channelTitle);
+        const safeThumb = escapeHtml(item.thumb);
+
+        const row = document.createElement("div");
+        row.className = "flex items-center gap-2.5 p-2 bg-slate-950/90 border border-slate-800 rounded-lg text-xs";
+        row.innerHTML = `
+          <img src="${safeThumb}" class="w-12 h-8 object-cover rounded bg-slate-900 shrink-0" />
+          <div class="flex-1 min-w-0">
+            <p class="font-bold text-slate-100 truncate">${safeTitle}</p>
+            <p class="text-[10px] text-purple-300 truncate">${safeChannel} • ${item.count} ${item.count === 1 ? "video" : "videos"}</p>
+          </div>
+          <button type="button" onclick="removeFromCollabQueue('${safeId}')" class="text-slate-400 hover:text-rose-400 px-1.5 py-1 text-xs font-bold shrink-0" title="Remove">✕</button>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    async function buildCollabQueuePlaylist() {
+      if (isBuildingCollabQueue) return;
+
+      if (!accessToken) {
+        alert("Please connect your YouTube account to compile your Multi-POV playlist.");
+        handleAuth();
+        return;
+      }
+
+      const sub = getSubscriptionData();
+      const plan = PLAN_LIMITS[sub.plan] || PLAN_LIMITS.starter;
+      const usage = getDailyCreationUsage();
+
+      if (usage.count >= plan.maxPlaylistsPerDay) {
+        alert(`You have reached your daily creation limit (${plan.maxPlaylistsPerDay} playlists/day on ${plan.name}). Upgrade your plan in Plans & Quota Monitor to unlock higher limits.`);
+        navigateTo("plans");
+        return;
+      }
+
+      if (collabQueue.length < 1) {
+        return alert("Add at least one playlist to your Multi-POV Queue first.");
+      }
+
+      let title = document.getElementById("collabQueueTitleInput")?.value?.trim() || "";
+      if (!title) {
+        const uniqueCreators = [...new Set(collabQueue.map(i => i.channelTitle).filter(Boolean))];
+        title = uniqueCreators.length > 1
+          ? `${uniqueCreators.slice(0, 2).join(" + ")}${uniqueCreators.length > 2 ? ` & ${uniqueCreators.length - 2} more` : ""} [Multi-POV]`
+          : `${collabQueue[0].title} [Multi-POV]`;
+      }
+
+      const sortOrder = document.getElementById("collabQueueSortOrder")?.value || "oldest_first";
+      const totalVids = collabQueue.reduce((sum, item) => sum + (item.count || 0), 0);
+      const estUnits = 50 + (totalVids * 50);
+
+      const confirmed = confirm(
+        `Create "${title}" by weaving ${collabQueue.length} playlist(s) (~${totalVids.toLocaleString()} videos, ~${estUnits.toLocaleString()} quota units)?`
+      );
+      if (!confirmed) return;
+
+      const btn = document.getElementById("collabQueueBuildBtn");
+      const originalText = btn ? btn.innerText : "";
+
+      isBuildingCollabQueue = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.innerText = "⏳ Building...";
+        btn.classList.add("opacity-60", "cursor-not-allowed");
+      }
+
+      try {
+        const ids = collabQueue.map(i => i.id);
+        await executeBatchMerge(ids, title, sortOrder, "playlists");
+
+        const finishedCleanly = !document.getElementById("successModal").classList.contains("hidden") && !getBatchCheckpoint();
+        if (finishedCleanly) {
+          collabQueue = [];
+          const titleInput = document.getElementById("collabQueueTitleInput");
+          if (titleInput) titleInput.value = "";
+          renderCollabQueue();
+          renderCreatorList();
+        }
+        await loadMyPlaylists(true);
+      } finally {
+        isBuildingCollabQueue = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.innerText = originalText;
+          btn.classList.remove("opacity-60", "cursor-not-allowed");
+        }
+      }
+    }
+
+    function inspectCreatorPlaylistById(id) {
+      const pl = creatorPlaylists.find(p => p.id === id);
+      inspectPlaylistVideos(id, pl?.snippet?.title || "Playlist");
+    }
+
     function renderCreatorList() {
       const list = document.getElementById("creatorItemsList");
       const localFilter = (document.getElementById("creatorLocalFilterInput")?.value || "").toLowerCase().trim();
@@ -2513,7 +2682,7 @@ let isSearchingCreator = false;
         selectBtn.textContent = allSelected ? "Deselect All" : "Select All";
       }
 
-      const visibleItems = localFilter 
+      const visibleItems = localFilter
         ? sourceItems.filter(item => (item.snippet?.title || "").toLowerCase().includes(localFilter))
         : sourceItems;
 
@@ -2537,13 +2706,15 @@ let isSearchingCreator = false;
         if (!id) return;
 
         const title = item.snippet?.title || "Untitled";
-        const cleanTitle = title.replace(/['"]/g, "");
-        const thumb = item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || "";
+        const safeId = escapeHtml(id);
+        const safeTitle = escapeHtml(title);
+        const safeThumb = escapeHtml(item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || "");
         const plCount = item.contentDetails?.itemCount || 0;
         const subtitle = isPlMode ? `${plCount} ${plCount === 1 ? "video" : "videos"}` : "Single Video";
         const rawDate = item.contentDetails?.videoPublishedAt || item.snippet?.publishedAt || "";
         const publishedDate = rawDate ? new Date(rawDate).toLocaleDateString() : "";
         const isChecked = selectedCreatorItemIds.has(id);
+        const isInQueue = isPlMode && collabQueue.some(q => q.id === id);
 
         const row = document.createElement("div");
         row.className = `flex flex-col gap-2 p-2.5 rounded-xl border text-xs cursor-pointer transition ${
@@ -2553,22 +2724,22 @@ let isSearchingCreator = false;
 
         row.innerHTML = `
           <div class="flex items-start gap-3">
-            <input type="checkbox" value="${id}" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleCreatorItemSelection('${id}')" class="mt-1 rounded border-slate-700 text-purple-600 w-4 h-4 shrink-0 cursor-pointer" />
-            <img src="${thumb}" onclick="event.stopPropagation(); showCreatorItemDetail('${id}')" class="w-16 h-11 object-cover rounded-lg bg-slate-900 shrink-0 cursor-pointer hover:opacity-80 transition" />
-            <div class="flex-1 min-w-0" onclick="event.stopPropagation(); showCreatorItemDetail('${id}')">
-              <span class="font-bold text-slate-100 block line-clamp-2 leading-snug">${title}</span>
-              <span class="text-[11px] text-slate-500 mt-1 block">${subtitle} ${publishedDate ? '• ' + publishedDate : ''}</span>
+            <input type="checkbox" value="${safeId}" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleCreatorItemSelection('${safeId}')" class="mt-1 rounded border-slate-700 text-purple-600 w-4 h-4 shrink-0 cursor-pointer" />
+            <img src="${safeThumb}" onclick="event.stopPropagation(); showCreatorItemDetail('${safeId}')" class="w-16 h-11 object-cover rounded-lg bg-slate-900 shrink-0 cursor-pointer hover:opacity-80 transition" />
+            <div class="flex-1 min-w-0" onclick="event.stopPropagation(); showCreatorItemDetail('${safeId}')">
+              <span class="font-bold text-slate-100 block line-clamp-2 leading-snug">${safeTitle}</span>
+              <span class="text-[11px] text-slate-500 mt-1 block">${escapeHtml(subtitle)} ${publishedDate ? '• ' + escapeHtml(publishedDate) : ''}</span>
             </div>
           </div>
           ${isPlMode ? `
             <div class="pt-1.5 border-t border-slate-800 flex items-center justify-end gap-2">
               <button type="button" 
-                onclick="event.stopPropagation(); scanAndMergeCollabPlaylist('${id}', '${cleanTitle}')" 
-                class="bg-purple-950/60 hover:bg-purple-900 text-purple-300 border border-purple-800/60 px-2 py-1 rounded-md text-[11px] font-bold active:scale-95 transition flex items-center gap-1 shadow-sm">
-                <span>✨ Collab Multi-POV</span>
+                onclick="event.stopPropagation(); toggleCollabQueueById('${safeId}')" 
+                class="${isInQueue ? 'bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300 border-emerald-700/70' : 'bg-purple-950/60 hover:bg-purple-900 text-purple-300 border-purple-800/60'} border px-2 py-1 rounded-md text-[11px] font-bold active:scale-95 transition flex items-center gap-1 shadow-sm">
+                <span>${isInQueue ? '✓ In Multi-POV Queue' : '➕ Multi-POV Queue'}</span>
               </button>
               <button type="button" 
-                onclick="event.stopPropagation(); inspectPlaylistVideos('${id}', '${cleanTitle}')" 
+                onclick="event.stopPropagation(); inspectCreatorPlaylistById('${safeId}')" 
                 class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-2 py-1 rounded-md text-[11px] font-semibold active:scale-95 transition flex items-center gap-1">
                 <span>🔍 Inspect</span>
               </button>
@@ -2577,271 +2748,6 @@ let isSearchingCreator = false;
         `;
         list.appendChild(row);
       });
-    }
-
-    let isScanningCollab = false;
-
-    async function scanAndMergeCollabPlaylist(sourcePlaylistId, playlistTitle) {
-      if (isScanningCollab) return;
-
-      const token = accessToken || "";
-      if (!token) {
-        setStatus("Please connect your YouTube account first to run Multi-POV scan.", false, "warning");
-        handleAuth();
-        return;
-      }
-
-      const sub = getSubscriptionData();
-      const plan = PLAN_LIMITS[sub.plan] || PLAN_LIMITS.starter;
-      const usage = getDailyCreationUsage();
-
-      if (usage.count >= plan.maxPlaylistsPerDay) {
-        alert(`You have reached your daily creation limit (${plan.maxPlaylistsPerDay} playlists/day on ${plan.name}). Upgrade your plan in Plans & Quota Monitor to unlock higher limits.`);
-        navigateTo("plans");
-        return;
-      }
-
-      const progressModal = document.getElementById("progressModal");
-      const progressFill = document.getElementById("progressBarFill");
-      const progressTitle = document.getElementById("progressModalTitle");
-      const progressSubtitle = document.getElementById("progressModalSubtitle");
-      const progressCount = document.getElementById("progressCountLabel");
-      const stopBtn = document.getElementById("stopProcessBtn");
-
-      const handleCollabApiError = async (res) => {
-        if (res.status === 401) {
-          disconnectAccount(true);
-          return true;
-        }
-        if (res.status === 403) {
-          const errData = await res.json().catch(() => ({}));
-          const reason = errData.error?.errors?.[0]?.reason || "quotaExceeded";
-          const msg = reason === "quotaExceeded"
-            ? "⚠️ Daily YouTube API quota reached during Multi-POV scan. Try again after Midnight PST."
-            : `⚠️ YouTube access denied: ${errData.error?.message || reason}`;
-          setStatus(msg, false, "warning");
-          return true;
-        }
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error?.message || `HTTP ${res.status}`);
-        }
-        return false;
-      };
-
-      isScanningCollab = true;
-      setStatus("Scanning playlist for collaborator POVs...", true);
-
-      try {
-        const res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails&maxResults=20&playlistId=${sourcePlaylistId}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (await handleCollabApiError(res)) return;
-
-        const data = await res.json();
-        const items = data.items || [];
-        if (items.length === 0) {
-          setStatus("No videos found in this playlist.", false, "warning");
-          return;
-        }
-
-        const combinedDesc = items.map(it => it.snippet?.description || "").join(" ");
-        const playlistMatches = Array.from(new Set(
-          (combinedDesc.match(/[?&]list=([a-zA-Z0-9_-]+)/gi) || [])
-            .map(m => m.replace(/[?&]list=/, ""))
-            .filter(id => id !== sourcePlaylistId)
-        ));
-
-        const discoveredPlaylists = [{
-          id: sourcePlaylistId,
-          title: playlistTitle || "Primary POV",
-          channelTitle: currentCreatorData?.snippet?.title || "Primary POV"
-        }];
-
-        for (const plId of playlistMatches) {
-          try {
-            const plRes = await fetch(`https://www.googleapis.com/youtube/v3/playlists?part=snippet&id=${plId}`, {
-              headers: { Authorization: `Bearer ${token}` }
-            });
-            if (plRes.status === 401) {
-              disconnectAccount(true);
-              return;
-            }
-            if (!plRes.ok) continue;
-
-            const plData = await plRes.json();
-            if (plData.items && plData.items.length > 0) {
-              discoveredPlaylists.push({
-                id: plId,
-                title: plData.items[0].snippet.title,
-                channelTitle: plData.items[0].snippet.channelTitle
-              });
-            }
-          } catch (e) {
-            console.warn("Collab playlist fetch skipped:", plId);
-          }
-        }
-
-        if (discoveredPlaylists.length <= 1) {
-          setStatus("No linked collaborator playlists found in this playlist's descriptions.", false, "warning");
-          return;
-        }
-
-        const confirmed = confirm(`Found ${discoveredPlaylists.length} perspectives! Merge all episodes into a chronological master playlist?`);
-        if (!confirmed) {
-          setStatus("Multi-POV scan cancelled.", false);
-          return;
-        }
-
-        isMergeCancelled = false;
-        stopBtn.innerText = "🛑 Stop Process";
-        stopBtn.disabled = false;
-        progressModal.classList.remove("hidden");
-        progressFill.style.width = "0%";
-        progressTitle.innerText = "Collecting Multi-POV Episodes...";
-        progressSubtitle.innerText = `Reading ${discoveredPlaylists.length} collaborator playlists...`;
-        progressCount.innerText = "0 of 0 videos added";
-
-        let allVideos = [];
-        for (const pl of discoveredPlaylists) {
-          if (isMergeCancelled) break;
-          let pToken = "";
-          do {
-            if (isMergeCancelled) break;
-            const pRes = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails&maxResults=50&playlistId=${pl.id}${pToken ? `&pageToken=${pToken}` : ""}`, {
-              headers: { Authorization: `Bearer ${token}` }
-            });
-            if (await handleCollabApiError(pRes)) return;
-
-            const pData = await pRes.json();
-            for (const v of (pData.items || [])) {
-              if (isUnavailableVideo(v)) continue;
-              const videoId = v.contentDetails?.videoId || v.snippet?.resourceId?.videoId;
-              if (!videoId) continue;
-              allVideos.push({
-                videoId,
-                title: v.snippet?.title || "",
-                publishedAt: getSafeTimestamp(v),
-                channelTitle: v.snippet?.videoOwnerChannelTitle || pl.channelTitle || ""
-              });
-            }
-            pToken = pData.nextPageToken || "";
-          } while (pToken);
-        }
-
-        if (isMergeCancelled) {
-          setStatus("Multi-POV merge cancelled before playlist creation.", false, "warning");
-          return;
-        }
-
-        const uniqueMap = new Map();
-        allVideos.forEach(v => {
-          if (v.videoId && !uniqueMap.has(v.videoId)) uniqueMap.set(v.videoId, v);
-        });
-        const sortedVideos = Array.from(uniqueMap.values()).sort((a, b) => {
-          if (a.publishedAt === null && b.publishedAt === null) return 0;
-          if (a.publishedAt === null) return 1;
-          if (b.publishedAt === null) return -1;
-          return a.publishedAt - b.publishedAt;
-        });
-
-        if (sortedVideos.length === 0) {
-          setStatus("No valid videos found across the discovered collaborator playlists.", false, "warning");
-          return;
-        }
-
-        const masterTitle = `${playlistTitle || "Collab Series"} [Master Chronological POV]`;
-        progressTitle.innerText = `Creating "${masterTitle}"`;
-        progressSubtitle.innerText = "Registering master playlist with YouTube...";
-
-         const createRes = await fetch("https://www.googleapis.com/youtube/v3/playlists?part=snippet,status", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            snippet: {
-              title: masterTitle,
-              description: `Unified chronological Multi-POV series from: ${discoveredPlaylists.map(p => p.channelTitle || p.title).join(", ")}.\n\n[PS-SRC:playlists:${discoveredPlaylists.map(p => p.id).join(",")}]`
-            },
-            status: { privacyStatus: "private" }
-          })
-        });
-        if (await handleCollabApiError(createRes)) return;
-
-        const newPl = await createRes.json();
-        if (!newPl?.id) throw new Error("YouTube did not return a playlist ID.");
-
-        // Link all collaborator source playlists for future Smart Delta Sync
-        saveTrackedSource(newPl.id, {
-          type: "playlists",
-          sourceIds: discoveredPlaylists.map(p => p.id),
-          title: masterTitle
-        });
-
-       let inserted = 0;
-        let hitQuotaLimit = false;
-        for (let i = 0; i < sortedVideos.length; i++) {
-          if (isMergeCancelled) break;
-          try {
-            const ok = await insertVideoToPlaylist(newPl.id, sortedVideos[i].videoId);
-            if (ok) inserted++;
-          } catch (err) {
-            if (err.message === "QUOTA_EXCEEDED") {
-              hitQuotaLimit = true;
-              break;
-            }
-            throw err;
-          }
-          const pct = Math.round(((i + 1) / sortedVideos.length) * 100);
-          progressFill.style.width = `${pct}%`;
-          progressSubtitle.innerText = `Adding episode ${i + 1} of ${sortedVideos.length} (${pct}%)...`;
-          progressCount.innerText = `${inserted} of ${sortedVideos.length} videos added`;
-          await new Promise(r => setTimeout(r, 120));
-        }
-
-        if (inserted > 0) {
-          recordCreationUsage(inserted);
-        }
-
-        const linksContainer = document.getElementById("successLinksContainer");
-        linksContainer.innerHTML = "";
-        const link = document.createElement("a");
-        link.href = `https://www.youtube.com/playlist?list=${newPl.id}`;
-        link.target = "_blank";
-        link.className = "w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-between shadow-md transition";
-        link.innerHTML = `<span>▶ ${masterTitle}</span><span class="text-[10px] opacity-80">${inserted} vids</span>`;
-        linksContainer.appendChild(link);
-
-        document.getElementById("successModalHeading").innerText = hitQuotaLimit
-          ? "Quota Limit Reached"
-          : (isMergeCancelled ? "Process Stopped" : "Master POV Ready!");
-        document.getElementById("successModalDetail").innerText = hitQuotaLimit
-          ? `Stopped after adding ${inserted} of ${sortedVideos.length} episodes because your daily YouTube API quota ran out.`
-          : (isMergeCancelled
-            ? `Stopped early after adding ${inserted} of ${sortedVideos.length} chronological episodes.`
-            : `Compiled ${inserted} chronological episodes across ${discoveredPlaylists.length} collaborator perspectives.`);
-        document.getElementById("successModal").classList.remove("hidden");
-
-        setStatus(
-          hitQuotaLimit
-            ? `⚠️ Daily YouTube API quota reached. Stopped after adding ${inserted}/${sortedVideos.length} episodes.`
-            : (isMergeCancelled
-              ? `Multi-POV merge stopped early (${inserted}/${sortedVideos.length} videos).`
-              : `Master POV playlist compiled (${inserted} videos across ${discoveredPlaylists.length} perspectives)!`),
-          false,
-          (hitQuotaLimit || isMergeCancelled) ? "warning" : "info"
-        );
-        if (!hitQuotaLimit && typeof loadMyPlaylists === "function") await loadMyPlaylists(true);
-      } catch (err) {
-        if (err.message !== "AUTH_EXPIRED") {
-          setStatus(`Collab scan failed: ${err.message}`, false, "error");
-        }
-      } finally {
-        isScanningCollab = false;
-        progressModal.classList.add("hidden");
-      } 
     }
 
     function showCreatorItemDetail(id) {

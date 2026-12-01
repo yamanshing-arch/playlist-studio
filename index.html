@@ -645,7 +645,7 @@
           </div>
         </div>
       </div>
-      
+
       <div id="creatorResultsArea" class="hidden space-y-3">
         <div class="flex items-center gap-3 bg-slate-900/80 p-3 rounded-xl border border-slate-800">
           <img id="creatorAvatar" class="w-12 h-12 rounded-full border border-purple-500 object-cover" src="" alt="avatar" />
@@ -1434,23 +1434,13 @@
 
     let currentPreviewVideoId = null;
 
-    function openPreviewSheet(id, title, subtitle, thumb, extraInfo, watchUrl) {
+   function openPreviewSheet(id, title, subtitle, thumb, extraInfo, watchUrl) {
       currentPreviewVideoId = id;
       document.getElementById("previewTitle").innerText = title;
       document.getElementById("previewSubtitle").innerText = subtitle;
       document.getElementById("previewThumb").src = thumb;
       document.getElementById("previewExtra").innerText = extraInfo || "No additional description available.";
       document.getElementById("previewWatchBtn").href = watchUrl;
-
-      const povContainer = document.getElementById("previewPovContainer");
-      if (povContainer) povContainer.innerHTML = "";
-      const scanBtn = document.getElementById("previewPovScanBtn");
-      if (scanBtn) {
-        const isPlaylistPreview = (watchUrl || "").includes("/playlist?list=");
-        scanBtn.classList.toggle("hidden", isPlaylistPreview);
-        scanBtn.disabled = false;
-        scanBtn.innerText = "✨ Scan Multi-POV Series";
-      }
 
       document.getElementById("previewSheetOverlay").classList.remove("hidden");
       document.getElementById("previewSheet").classList.remove("translate-y-full");

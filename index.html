@@ -1748,7 +1748,7 @@
         libEstBar.innerHTML = `<span class="text-slate-400">Est. Quota Cost:</span> <span class="font-bold text-purple-300">${estUnits > 0 ? "~" : ""}${estUnits.toLocaleString()} units (${videoCount.toLocaleString()} ${label})</span>`;
       }
 
-      const visiblePlaylists = localFilter 
+      const visiblePlaylists = localFilter
         ? libraryPlaylists.filter(p => p.title.toLowerCase().includes(localFilter))
         : libraryPlaylists;
 
@@ -1760,20 +1760,23 @@
       visiblePlaylists.forEach(pl => {
         const isChecked = selectedLibraryIds.has(pl.id);
         const hasTrackedSource = !!trackedSources[pl.id];
+        const safeId = escapeHtml(pl.id);
+        const safeTitle = escapeHtml(pl.title);
+        const safeThumb = escapeHtml(pl.thumb);
 
         const row = document.createElement("div");
         row.className = `flex flex-col gap-2 p-3 rounded-xl border text-xs cursor-pointer transition ${
           isChecked ? 'bg-purple-950/30 border-purple-600/70' : 'bg-slate-900 border-slate-800 hover:border-slate-700'
         }`;
         row.onclick = () => toggleLibrarySelection(pl.id);
-        
+
         row.innerHTML = `
           <div class="flex items-start gap-3">
-            <input type="checkbox" value="${pl.id}" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleLibrarySelection('${pl.id}')" class="mt-1 rounded border-slate-700 text-purple-600 w-4 h-4 shrink-0 cursor-pointer" />
-            <img src="${pl.thumb}" onclick="event.stopPropagation(); showPlaylistDetail('${pl.id}')" class="w-16 h-11 object-cover rounded-lg bg-slate-950 shrink-0 cursor-pointer hover:opacity-80 transition" />
-            <div class="flex-1 min-w-0" onclick="event.stopPropagation(); showPlaylistDetail('${pl.id}')">
-              <p class="font-bold text-slate-100 line-clamp-2 leading-snug">${pl.title}</p>
-              <p class="text-[11px] text-slate-400 mt-1">${pl.count} videos • Tap to preview</p>
+            <input type="checkbox" value="${safeId}" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleLibrarySelection('${safeId}')" class="mt-1 rounded border-slate-700 text-purple-600 w-4 h-4 shrink-0 cursor-pointer" />
+            <img src="${safeThumb}" onclick="event.stopPropagation(); showPlaylistDetail('${safeId}')" class="w-16 h-11 object-cover rounded-lg bg-slate-950 shrink-0 cursor-pointer hover:opacity-80 transition" />
+            <div class="flex-1 min-w-0" onclick="event.stopPropagation(); showPlaylistDetail('${safeId}')">
+              <p class="font-bold text-slate-100 line-clamp-2 leading-snug">${safeTitle}</p>
+              <p class="text-[11px] text-slate-400 mt-1">${Number(pl.count || 0)} videos • Tap to preview</p>
             </div>
           </div>
           ${hasTrackedSource ? `
@@ -1781,7 +1784,7 @@
               <span class="text-[10px] text-purple-400 font-medium flex items-center gap-1">
                 <span>🔗</span> Linked to Source
               </span>
-              <button onclick="event.stopPropagation(); syncPlaylist('${pl.id}')" class="bg-purple-950 hover:bg-purple-900 text-purple-300 border border-purple-700/60 px-2.5 py-1 rounded-lg text-[11px] font-semibold active:scale-95 transition">
+              <button onclick="event.stopPropagation(); syncPlaylist('${safeId}')" class="bg-purple-950 hover:bg-purple-900 text-purple-300 border border-purple-700/60 px-2.5 py-1 rounded-lg text-[11px] font-semibold active:scale-95 transition">
                 🔄 Check for New Videos
               </button>
             </div>

@@ -2040,9 +2040,20 @@
           return a.publishedAt - b.publishedAt;
         });
 
+        const sub = getSubscriptionData();
+        const plan = PLAN_LIMITS[sub.plan] || PLAN_LIMITS.starter;
+        const maxSyncBatch = plan.maxVideosPerBatch || 20;
+        const totalFound = finalNewVideos.length;
+        let capNote = "";
+
+        if (finalNewVideos.length > maxSyncBatch) {
+          finalNewVideos = finalNewVideos.slice(0, maxSyncBatch);
+          capNote = `\n\n(${plan.name} caps each sync at ${maxSyncBatch} videos; ${totalFound - maxSyncBatch} remaining can be synced in a follow-up run.)`;
+        }
+
         const estCost = finalNewVideos.length * 50;
         const partNote = siblingIds.length > 1 ? ` (appending to Part ${siblingIds.length})` : "";
-        const confirmSync = confirm(`Found ${finalNewVideos.length} new video(s)${partNote}! Appending them uses ~${estCost} API quota units (instead of regenerating from scratch).\n\nProceed?`);
+        const confirmSync = confirm(`Found ${totalFound} new video(s)${partNote}! Appending ${finalNewVideos.length} uses ~${estCost.toLocaleString()} API quota units (instead of regenerating from scratch).${capNote}\n\nProceed?`);
         if (!confirmSync) {
           setStatus("Delta Sync cancelled.", false);
           return;

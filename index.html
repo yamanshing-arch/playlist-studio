@@ -1272,8 +1272,17 @@
       alert(`Success! Activated ${PLAN_LIMITS[planKey].name} (${durationDays} days). In Google Play, this initiates Google Play Billing.`);
     }
 
+   function getQuotaDateKey() {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Los_Angeles",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(new Date());
+    }
+
     function getDailyCreationUsage() {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getQuotaDateKey();
       try {
         const data = JSON.parse(localStorage.getItem(`ps_usage_${today}`) || "{}");
         return { count: data.count || 0, units: data.units || 0 };
@@ -1283,7 +1292,7 @@
     }
 
     function recordCreationUsage(videosAdded) {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getQuotaDateKey();
       const cur = getDailyCreationUsage();
       const unitsUsed = 50 + (videosAdded * 50);
       localStorage.setItem(`ps_usage_${today}`, JSON.stringify({
@@ -1293,14 +1302,14 @@
       updateQuotaMonitorUI();
     }
 
-   function getActiveQuotaPool() {
+    function getActiveQuotaPool() {
       const isCustomId = !!localStorage.getItem("custom_yt_client_id");
       const customPool = parseInt(localStorage.getItem("custom_yt_quota_pool") || "10000", 10);
       return isCustomId ? (Number.isFinite(customPool) && customPool > 0 ? customPool : 10000) : studioQuotaPool;
     }
 
     function markQuotaExhausted() {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getQuotaDateKey();
       const cur = getDailyCreationUsage();
       const totalPool = getActiveQuotaPool();
       if (cur.units < totalPool) {
@@ -1310,7 +1319,7 @@
         }));
       }
       updateQuotaMonitorUI();
-    } 
+    }
 
    function updateQuotaMonitorUI() {
       const isCustomId = !!localStorage.getItem("custom_yt_client_id");

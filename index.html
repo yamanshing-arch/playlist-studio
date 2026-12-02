@@ -3203,7 +3203,7 @@ let isSearchingCreator = false;
           link.href = `https://www.youtube.com/playlist?list=${pl.id}`;
           link.target = "_blank";
           link.className = "w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-between shadow-md transition";
-          link.innerHTML = `<span>▶ ${pl.title}</span><span class="text-[10px] opacity-80">${pl.count} vids</span>`;
+          link.innerHTML = `<span>▶ ${escapeHtml(pl.title)}</span><span class="text-[10px] opacity-80">${Number(pl.count || 0)} vids</span>`;
           linksContainer.appendChild(link);
         });
 
@@ -3212,7 +3212,9 @@ let isSearchingCreator = false;
           setStatus(`Compiled ${totalInsertedOverall} videos${dupNote} across ${createdPlaylists.length} playlist(s).`, false);
         }
       } catch (err) {
-        setStatus(`Merge failed: ${err.message}`, false, "error");
+        if (err.message !== "AUTH_EXPIRED") {
+          setStatus(`Merge failed: ${err.message}`, false, "error");
+        }
       } finally {
         isActiveBuildRunning = false;
         progressModal.classList.add("hidden");

@@ -1400,10 +1400,7 @@
       document.getElementById("quotaGuideModal").classList.add("hidden");
     }
 
-    let currentPreviewVideoId = null;
-
-   function openPreviewSheet(id, title, subtitle, thumb, extraInfo, watchUrl) {
-      currentPreviewVideoId = id;
+    function openPreviewSheet(id, title, subtitle, thumb, extraInfo, watchUrl) {
       document.getElementById("previewTitle").innerText = title;
       document.getElementById("previewSubtitle").innerText = subtitle;
       document.getElementById("previewThumb").src = thumb;
@@ -1415,7 +1412,6 @@
     }
 
     function closePreviewSheet() {
-      currentPreviewVideoId = null;
       document.getElementById("previewSheetOverlay").classList.add("hidden");
       document.getElementById("previewSheet").classList.add("translate-y-full");
     }

@@ -2482,161 +2482,6 @@ let isSearchingCreator = false;
         .replace(/'/g, "&#39;");
     }
 
-    let collabQueue = [];
-    let isBuildingCollabQueue = false;
-
-    function toggleCollabQueueById(id) {
-      const existingIdx = collabQueue.findIndex(item => item.id === id);
-      if (existingIdx !== -1) {
-        collabQueue.splice(existingIdx, 1);
-      } else {
-        const pl = creatorPlaylists.find(p => p.id === id);
-        if (!pl) return;
-        collabQueue.push({
-          id: pl.id,
-          title: pl.snippet?.title || "Untitled Playlist",
-          channelTitle: currentCreatorData?.snippet?.title || pl.snippet?.channelTitle || "Creator",
-          count: parseInt(pl.contentDetails?.itemCount || 0, 10),
-          thumb: pl.snippet?.thumbnails?.medium?.url || pl.snippet?.thumbnails?.default?.url || ""
-        });
-      }
-      renderCollabQueue();
-      renderCreatorList();
-    }
-
-    function removeFromCollabQueue(id) {
-      collabQueue = collabQueue.filter(item => item.id !== id);
-      renderCollabQueue();
-      renderCreatorList();
-    }
-
-    function clearCollabQueue() {
-      if (collabQueue.length === 0) return;
-      collabQueue = [];
-      const titleInput = document.getElementById("collabQueueTitleInput");
-      if (titleInput) titleInput.value = "";
-      renderCollabQueue();
-      renderCreatorList();
-    }
-
-    function renderCollabQueue() {
-      const panel = document.getElementById("collabQueuePanel");
-      const list = document.getElementById("collabQueueList");
-      const badge = document.getElementById("collabQueueCountBadge");
-      const quotaBar = document.getElementById("collabQueueQuotaBar");
-      if (!panel || !list) return;
-
-      if (collabQueue.length === 0) {
-        panel.classList.add("hidden");
-        list.innerHTML = "";
-        return;
-      }
-
-      panel.classList.remove("hidden");
-      if (badge) {
-        badge.innerText = `${collabQueue.length} ${collabQueue.length === 1 ? "playlist" : "playlists"}`;
-      }
-
-      const totalVideos = collabQueue.reduce((sum, item) => sum + (item.count || 0), 0);
-      const estUnits = totalVideos > 0 ? 50 + (totalVideos * 50) : 0;
-      if (quotaBar) {
-        quotaBar.innerHTML = `<span class="text-slate-400">Est. Quota Cost:</span> <span class="font-bold text-purple-300">${estUnits > 0 ? "~" : ""}${estUnits.toLocaleString()} units (${totalVideos.toLocaleString()} ${totalVideos === 1 ? "video" : "videos"})</span>`;
-      }
-
-      list.innerHTML = "";
-      collabQueue.forEach(item => {
-        const safeId = escapeHtml(item.id);
-        const safeTitle = escapeHtml(item.title);
-        const safeChannel = escapeHtml(item.channelTitle);
-        const safeThumb = escapeHtml(item.thumb);
-
-        const row = document.createElement("div");
-        row.className = "flex items-center gap-2.5 p-2 bg-slate-950/90 border border-slate-800 rounded-lg text-xs";
-        row.innerHTML = `
-          <img src="${safeThumb}" class="w-12 h-8 object-cover rounded bg-slate-900 shrink-0" />
-          <div class="flex-1 min-w-0">
-            <p class="font-bold text-slate-100 truncate">${safeTitle}</p>
-            <p class="text-[10px] text-purple-300 truncate">${safeChannel} • ${item.count} ${item.count === 1 ? "video" : "videos"}</p>
-          </div>
-          <button type="button" onclick="removeFromCollabQueue('${safeId}')" class="text-slate-400 hover:text-rose-400 px-1.5 py-1 text-xs font-bold shrink-0" title="Remove">✕</button>
-        `;
-        list.appendChild(row);
-      });
-    }
-
-    async function buildCollabQueuePlaylist() {
-      if (isBuildingCollabQueue) return;
-
-      if (!accessToken) {
-        alert("Please connect your YouTube account to compile your Multi-POV playlist.");
-        handleAuth();
-        return;
-      }
-
-      const sub = getSubscriptionData();
-      const plan = PLAN_LIMITS[sub.plan] || PLAN_LIMITS.starter;
-      const usage = getDailyCreationUsage();
-
-      if (usage.count >= plan.maxPlaylistsPerDay) {
-        alert(`You have reached your daily creation limit (${plan.maxPlaylistsPerDay} playlists/day on ${plan.name}). Upgrade your plan in Plans & Quota Monitor to unlock higher limits.`);
-        navigateTo("plans");
-        return;
-      }
-
-      if (collabQueue.length < 1) {
-        return alert("Add at least one playlist to your Multi-POV Queue first.");
-      }
-
-      let title = document.getElementById("collabQueueTitleInput")?.value?.trim() || "";
-      if (!title) {
-        const uniqueCreators = [...new Set(collabQueue.map(i => i.channelTitle).filter(Boolean))];
-        title = uniqueCreators.length > 1
-          ? `${uniqueCreators.slice(0, 2).join(" + ")}${uniqueCreators.length > 2 ? ` & ${uniqueCreators.length - 2} more` : ""} [Multi-POV]`
-          : `${collabQueue[0].title} [Multi-POV]`;
-      }
-
-      const sortOrder = document.getElementById("collabQueueSortOrder")?.value || "oldest_first";
-      const totalVids = collabQueue.reduce((sum, item) => sum + (item.count || 0), 0);
-      const estUnits = 50 + (totalVids * 50);
-
-      const confirmed = confirm(
-        `Create "${title}" by weaving ${collabQueue.length} playlist(s) (~${totalVids.toLocaleString()} videos, ~${estUnits.toLocaleString()} quota units)?`
-      );
-      if (!confirmed) return;
-
-      const btn = document.getElementById("collabQueueBuildBtn");
-      const originalText = btn ? btn.innerText : "";
-
-      isBuildingCollabQueue = true;
-      if (btn) {
-        btn.disabled = true;
-        btn.innerText = "⏳ Building...";
-        btn.classList.add("opacity-60", "cursor-not-allowed");
-      }
-
-      try {
-        const ids = collabQueue.map(i => i.id);
-        await executeBatchMerge(ids, title, sortOrder, "playlists");
-
-        const finishedCleanly = !document.getElementById("successModal").classList.contains("hidden") && !getBatchCheckpoint();
-        if (finishedCleanly) {
-          collabQueue = [];
-          const titleInput = document.getElementById("collabQueueTitleInput");
-          if (titleInput) titleInput.value = "";
-          renderCollabQueue();
-          renderCreatorList();
-        }
-        await loadMyPlaylists(true);
-      } finally {
-        isBuildingCollabQueue = false;
-        if (btn) {
-          btn.disabled = false;
-          btn.innerText = originalText;
-          btn.classList.remove("opacity-60", "cursor-not-allowed");
-        }
-      }
-    }
-
     function inspectCreatorPlaylistById(id) {
       const pl = creatorPlaylists.find(p => p.id === id);
       inspectPlaylistVideos(id, pl?.snippet?.title || "Playlist");
@@ -2649,18 +2494,18 @@ let isSearchingCreator = false;
       const isPlMode = creatorMode === "playlists";
       const sourceItems = isPlMode ? creatorPlaylists : creatorVideos;
 
-      const selectBtn = document.querySelector("button[onclick*='toggleSelectAllCreatorItems']");
-      if (selectBtn) {
-        const allSelected = sourceItems.length > 0 && sourceItems.every(item => {
-          const itemId = isPlMode ? item.id : (item.id?.videoId || item.snippet?.resourceId?.videoId || item.contentDetails?.videoId || item.id);
-          return selectedCreatorItemIds.has(itemId);
-        });
-        selectBtn.textContent = allSelected ? "Deselect All" : "Select All";
-      }
-
       const visibleItems = localFilter
         ? sourceItems.filter(item => (item.snippet?.title || "").toLowerCase().includes(localFilter))
         : sourceItems;
+
+      const selectBtn = document.querySelector("button[onclick*='toggleSelectAllCreatorItems']");
+      if (selectBtn) {
+        const allSelected = visibleItems.length > 0 && visibleItems.every(item => {
+          const itemId = isPlMode ? item.id : (item.snippet?.resourceId?.videoId || item.contentDetails?.videoId || item.id?.videoId || item.id);
+          return itemId && selectedCreatorItemIds.has(itemId);
+        });
+        selectBtn.textContent = allSelected ? "Deselect All" : "Select All";
+      }
 
       const countEl = document.getElementById("contentCountLabel");
       if (isPlMode) {
@@ -2690,7 +2535,6 @@ let isSearchingCreator = false;
         const rawDate = item.contentDetails?.videoPublishedAt || item.snippet?.publishedAt || "";
         const publishedDate = rawDate ? new Date(rawDate).toLocaleDateString() : "";
         const isChecked = selectedCreatorItemIds.has(id);
-        const isInQueue = isPlMode && collabQueue.some(q => q.id === id);
 
         const row = document.createElement("div");
         row.className = `flex flex-col gap-2 p-2.5 rounded-xl border text-xs cursor-pointer transition ${
@@ -2708,12 +2552,7 @@ let isSearchingCreator = false;
             </div>
           </div>
           ${isPlMode ? `
-            <div class="pt-1.5 border-t border-slate-800 flex items-center justify-end gap-2">
-              <button type="button" 
-                onclick="event.stopPropagation(); toggleCollabQueueById('${safeId}')" 
-                class="${isInQueue ? 'bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300 border-emerald-700/70' : 'bg-purple-950/60 hover:bg-purple-900 text-purple-300 border-purple-800/60'} border px-2 py-1 rounded-md text-[11px] font-bold active:scale-95 transition flex items-center gap-1 shadow-sm">
-                <span>${isInQueue ? '✓ In Multi-POV Queue' : '➕ Multi-POV Queue'}</span>
-              </button>
+            <div class="pt-1.5 border-t border-slate-800 flex items-center justify-end">
               <button type="button" 
                 onclick="event.stopPropagation(); inspectCreatorPlaylistById('${safeId}')" 
                 class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-2 py-1 rounded-md text-[11px] font-semibold active:scale-95 transition flex items-center gap-1">

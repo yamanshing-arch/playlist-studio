@@ -1765,11 +1765,6 @@
     function toggleLibrarySelection(id) {
       selectedLibraryIds.has(id) ? selectedLibraryIds.delete(id) : selectedLibraryIds.add(id);
 
-      const selectAllBtn = document.querySelector("button[onclick*='toggleSelectAllLibrary']");
-      if (selectAllBtn) {
-        selectAllBtn.textContent = (selectedLibraryIds.size === libraryPlaylists.length && libraryPlaylists.length > 0) ? "Deselect All" : "Select All";
-      }
-
       const nameInput = document.getElementById("combinedTitleInput");
       if (nameInput) {
         if (selectedLibraryIds.size === 1) {
@@ -1786,14 +1781,19 @@
 
     function toggleSelectAllLibrary() {
       const selectAllBtn = document.querySelector("button[onclick*='toggleSelectAllLibrary']");
-      const allSelected = libraryPlaylists.length > 0 && selectedLibraryIds.size === libraryPlaylists.length;
+      const localFilter = (document.getElementById("libraryLocalFilterInput")?.value || "").toLowerCase().trim();
+      const visiblePlaylists = localFilter
+        ? libraryPlaylists.filter(p => p.title.toLowerCase().includes(localFilter))
+        : libraryPlaylists;
+
+      const allSelected = visiblePlaylists.length > 0 && visiblePlaylists.every(pl => selectedLibraryIds.has(pl.id));
       const nameInput = document.getElementById("combinedTitleInput");
 
       if (allSelected) {
-        selectedLibraryIds.clear();
+        visiblePlaylists.forEach(pl => selectedLibraryIds.delete(pl.id));
         if (selectAllBtn) selectAllBtn.textContent = "Select All";
       } else {
-        libraryPlaylists.forEach(pl => selectedLibraryIds.add(pl.id));
+        visiblePlaylists.forEach(pl => selectedLibraryIds.add(pl.id));
         if (selectAllBtn) selectAllBtn.textContent = "Deselect All";
       }
 

@@ -1708,6 +1708,12 @@
         ? libraryPlaylists.filter(p => p.title.toLowerCase().includes(localFilter))
         : libraryPlaylists;
 
+      const selectAllBtn = document.querySelector("button[onclick*='toggleSelectAllLibrary']");
+      if (selectAllBtn) {
+        const allVisibleSelected = visiblePlaylists.length > 0 && visiblePlaylists.every(pl => selectedLibraryIds.has(pl.id));
+        selectAllBtn.textContent = allVisibleSelected ? "Deselect All" : "Select All";
+      }
+
       if (!visiblePlaylists.length) {
         container.innerHTML = `<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center text-xs text-slate-400">No playlists found.</div>`;
         return;

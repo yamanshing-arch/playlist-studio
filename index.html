@@ -1250,12 +1250,13 @@
       }
     }
 
-    function recordCreationUsage(videosAdded) {
+    function recordCreationUsage(videosAdded, playlistsCreated = 1) {
       const today = getQuotaDateKey();
       const cur = getDailyCreationUsage();
-      const unitsUsed = 50 + (videosAdded * 50);
+      const safePlaylists = Math.max(0, Number(playlistsCreated) || 0);
+      const unitsUsed = (safePlaylists * 50) + (videosAdded * 50);
       localStorage.setItem(`ps_usage_${today}`, JSON.stringify({
-        count: cur.count + 1,
+        count: cur.count + safePlaylists,
         units: cur.units + unitsUsed
       }));
       updateQuotaMonitorUI();

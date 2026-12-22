@@ -2604,24 +2604,37 @@ let isSearchingCreator = false;
 
     function toggleSelectAllCreatorItems() {
       const isPlMode = creatorMode === "playlists";
-      const items = isPlMode ? creatorPlaylists : creatorVideos;
-      const allSelected = items.length > 0 && items.every(item => {
-        const id = isPlMode ? item.id : (item.id?.videoId || item.snippet?.resourceId?.videoId || item.contentDetails?.videoId || item.id);
-        return selectedCreatorItemIds.has(id);
+      const sourceItems = isPlMode ? creatorPlaylists : creatorVideos;
+      const localFilter = (document.getElementById("creatorLocalFilterInput")?.value || "").toLowerCase().trim();
+      const visibleItems = localFilter
+        ? sourceItems.filter(item => (item.snippet?.title || "").toLowerCase().includes(localFilter))
+        : sourceItems;
+
+      const getItemId = (item) => isPlMode
+        ? item.id
+        : (item.snippet?.resourceId?.videoId || item.contentDetails?.videoId || item.id?.videoId || item.id);
+
+      const allSelected = visibleItems.length > 0 && visibleItems.every(item => {
+        const id = getItemId(item);
+        return id && selectedCreatorItemIds.has(id);
       });
 
       const selectBtn = document.querySelector("button[onclick*='toggleSelectAllCreatorItems']");
 
       if (allSelected) {
-        selectedCreatorItemIds.clear();
+        visibleItems.forEach(item => {
+          const id = getItemId(item);
+          if (id) selectedCreatorItemIds.delete(id);
+        });
         if (selectBtn) selectBtn.textContent = "Select All";
       } else {
-        items.forEach(item => {
-          const id = isPlMode ? item.id : (item.id?.videoId || item.snippet?.resourceId?.videoId || item.contentDetails?.videoId || item.id);
+        visibleItems.forEach(item => {
+          const id = getItemId(item);
           if (id) selectedCreatorItemIds.add(id);
         });
         if (selectBtn) selectBtn.textContent = "Deselect All";
       }
+
       const creatorTitleInput = document.getElementById("creatorNewPlaylistTitle");
       if (creatorTitleInput) creatorTitleInput.value = "";
 

@@ -2872,9 +2872,18 @@ let isSearchingCreator = false;
           saveBatchCheckpoint(activeCheckpoint);
         }
 
+       const uploadFilterKeyword = (sourceType !== "playlists" && !activeInspectedPlaylist)
+          ? ((document.getElementById("creatorLocalFilterInput")?.value || "").trim() || (document.getElementById("searchKeywordInput")?.value || "").trim())
+          : "";
+        const shouldTrackUploads = (sourceType !== "playlists" && !activeInspectedPlaylist) &&
+          !!currentCreatorData?.contentDetails?.relatedPlaylists?.uploads &&
+          (!!uploadFilterKeyword || (creatorVideos.length > 0 && selectedIds.length >= creatorVideos.length));
+
         let createdPlaylists = [];
         let totalInsertedOverall = insertedSet.size;
         let newlyInsertedCount = 0;
+        let newlyCreatedPlaylistsCount = 0;
+        let failedInsertCount = 0;
         let apiErrorMsg = null;
 
         for (const chunk of chunks) {
@@ -2894,7 +2903,7 @@ let isSearchingCreator = false;
             progressTitle.innerText = `Creating "${partTitle}"`;
             progressSubtitle.innerText = `Registering playlist with YouTube...`;
 
-           const createRes = await fetch("https://www.googleapis.com/youtube/v3/playlists?part=snippet,status", {
+            const createRes = await fetch("https://www.googleapis.com/youtube/v3/playlists?part=snippet,status", {
               method: "POST",
               headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -2906,8 +2915,10 @@ let isSearchingCreator = false;
                       srcTag = `[PS-SRC:playlists:${selectedIds.join(",")}]`;
                     } else if (activeInspectedPlaylist) {
                       srcTag = `[PS-SRC:playlists:${activeInspectedPlaylist.id}]`;
-                    } else if (currentCreatorData?.contentDetails?.relatedPlaylists?.uploads) {
-                      srcTag = `[PS-SRC:channel_uploads:${currentCreatorData.contentDetails.relatedPlaylists.uploads}]`;
+                    } else if (shouldTrackUploads) {
+                      const uploadsId = currentCreatorData.contentDetails.relatedPlaylists.uploads;
+                      const filterSuffix = uploadFilterKeyword ? `:filter=${encodeURIComponent(uploadFilterKeyword)}` : "";
+                      srcTag = `[PS-SRC:channel_uploads:${uploadsId}${filterSuffix}]`;
                     }
                     return srcTag
                       ? `Compiled with chronological sorting via Playlist Studio.\n\n${srcTag}`
@@ -2934,6 +2945,7 @@ let isSearchingCreator = false;
 
             const createdData = await createRes.json();
             targetId = createdData.id;
+            newlyCreatedPlaylistsCount++;
             activeCheckpoint.partIds[chunk.partNum] = targetId;
             saveBatchCheckpoint(activeCheckpoint);
           } else {
@@ -2941,7 +2953,8 @@ let isSearchingCreator = false;
             progressSubtitle.innerText = `Skipping already-added videos...`;
           }
 
-          createdPlaylists.push({ title: partTitle, id: targetId, count: chunk.videos.length });
+          const partEntry = { title: partTitle, id: targetId, count: chunk.videos.length - remainingInChunk.length };
+          createdPlaylists.push(partEntry);
 
           for (const item of remainingInChunk) {
             if (isMergeCancelled) break;
@@ -2962,10 +2975,13 @@ let isSearchingCreator = false;
               activeCheckpoint.insertedIds.push(item.id);
               totalInsertedOverall++;
               newlyInsertedCount++;
+              partEntry.count++;
               saveBatchCheckpoint(activeCheckpoint);
+            } else {
+              failedInsertCount++;
             }
 
-            const pct = Math.round((totalInsertedOverall / finalVideos.length) * 100);
+            const pct = Math.round(((totalInsertedOverall + failedInsertCount) / finalVideos.length) * 100);
             progressFill.style.width = `${pct}%`;
             progressSubtitle.innerText = `Adding to ${partTitle} (${pct}%)...`;
             progressCount.innerText = `${totalInsertedOverall} of ${finalVideos.length} total videos added`;
@@ -2980,16 +2996,25 @@ let isSearchingCreator = false;
             saveTrackedSource(pl.id, { type: "playlists", sourceIds: selectedIds, siblingIds: allPartIds, title: newTitle });
           } else if (activeInspectedPlaylist) {
             saveTrackedSource(pl.id, { type: "playlists", sourceIds: [activeInspectedPlaylist.id], siblingIds: allPartIds, title: newTitle });
-          } else if (currentCreatorData?.contentDetails?.relatedPlaylists?.uploads) {
-            saveTrackedSource(pl.id, { type: "channel_uploads", sourceIds: [currentCreatorData.contentDetails.relatedPlaylists.uploads], siblingIds: allPartIds, title: newTitle });
+          } else if (shouldTrackUploads) {
+            const sourceRecord = {
+              type: "channel_uploads",
+              sourceIds: [currentCreatorData.contentDetails.relatedPlaylists.uploads],
+              siblingIds: allPartIds,
+              title: newTitle
+            };
+            if (uploadFilterKeyword) {
+              sourceRecord.titleFilter = uploadFilterKeyword.toLowerCase();
+            }
+            saveTrackedSource(pl.id, sourceRecord);
           }
         });
 
-        if (newlyInsertedCount > 0) {
-          recordCreationUsage(newlyInsertedCount);
+        if (newlyInsertedCount > 0 || newlyCreatedPlaylistsCount > 0) {
+          recordCreationUsage(newlyInsertedCount, newlyCreatedPlaylistsCount);
         }
 
-        if (!isMergeCancelled && !apiErrorMsg && totalInsertedOverall >= finalVideos.length) {
+        if (!isMergeCancelled && !apiErrorMsg) {
           clearBatchCheckpoint();
         }
 
@@ -3000,6 +3025,7 @@ let isSearchingCreator = false;
 
         const linksContainer = document.getElementById("successLinksContainer");
         linksContainer.innerHTML = "";
+        const failNote = failedInsertCount > 0 ? ` (${failedInsertCount} skipped by YouTube)` : "";
 
         document.getElementById("successModalHeading").innerText = isMergeCancelled
           ? "Process Stopped"
@@ -3008,7 +3034,7 @@ let isSearchingCreator = false;
           ? `Stopped early. Added ${totalInsertedOverall} of ${finalVideos.length} videos. Re-run the same selection anytime to resume.`
           : (apiErrorMsg
             ? `Stopped due to an API error after adding ${totalInsertedOverall} videos across ${createdPlaylists.length} playlist(s). Re-run anytime to resume.`
-            : `Successfully compiled ${totalInsertedOverall} unique videos${dupNote} across ${createdPlaylists.length} playlist(s) in chronological order.`);
+            : `Successfully compiled ${totalInsertedOverall} unique videos${dupNote}${failNote} across ${createdPlaylists.length} playlist(s) in chronological order.`);
 
         createdPlaylists.forEach(pl => {
           const link = document.createElement("a");
@@ -3021,7 +3047,7 @@ let isSearchingCreator = false;
 
         document.getElementById("successModal").classList.remove("hidden");
         if (!apiErrorMsg) {
-          setStatus(`Compiled ${totalInsertedOverall} videos${dupNote} across ${createdPlaylists.length} playlist(s).`, false);
+          setStatus(`Compiled ${totalInsertedOverall} videos${dupNote}${failNote} across ${createdPlaylists.length} playlist(s).`, false, failedInsertCount > 0 ? "warning" : "info");
         }
       } catch (err) {
         if (err.message !== "AUTH_EXPIRED") {

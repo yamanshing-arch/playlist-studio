@@ -3059,31 +3059,55 @@ let isSearchingCreator = false;
       }
     }
 
-    async function insertVideoToPlaylist(playlistId, videoId) {
-      try {
-        const res = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            snippet: { playlistId: playlistId, resourceId: { kind: "youtube#video", videoId: videoId } }
-          })
-        });
-        if (res.status === 401) {
-          disconnectAccount(true);
-          throw new Error("AUTH_EXPIRED");
-        }
-        if (res.status === 403) {
-          const errData = await res.json().catch(() => ({}));
-          if (errData.error?.errors?.[0]?.reason === "quotaExceeded") {
-            markQuotaExhausted();
-            throw new Error("QUOTA_EXCEEDED");
-          }
-        }
-        return res.ok;
-      } catch (e) {
-        if (e.message === "QUOTA_EXCEEDED" || e.message === "AUTH_EXPIRED") throw e;
-        return false;
+   async function insertVideoToPlaylist(playlistId, videoId, position = null, maxRetries = 3) {
+      let delayMs = 600;
+      const snippet = {
+        playlistId: playlistId,
+        resourceId: { kind: "youtube#video", videoId: videoId }
+      };
+      if (Number.isInteger(position) && position >= 0) {
+        snippet.position = position;
       }
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const res = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ snippet })
+          });
+          if (res.ok) return true;
+
+          if (res.status === 401) {
+            disconnectAccount(true);
+            throw new Error("AUTH_EXPIRED");
+          }
+          if (res.status === 403) {
+            const errData = await res.json().catch(() => ({}));
+            if (errData.error?.errors?.[0]?.reason === "quotaExceeded") {
+              markQuotaExhausted();
+              throw new Error("QUOTA_EXCEEDED");
+            }
+            return false;
+          }
+
+          if ((res.status === 409 || res.status === 429 || res.status >= 500) && attempt < maxRetries) {
+            await new Promise(r => setTimeout(r, delayMs));
+            delayMs *= 2;
+            continue;
+          }
+          return false;
+        } catch (e) {
+          if (e.message === "QUOTA_EXCEEDED" || e.message === "AUTH_EXPIRED") throw e;
+          if (attempt < maxRetries) {
+            await new Promise(r => setTimeout(r, delayMs));
+            delayMs *= 2;
+            continue;
+          }
+          return false;
+        }
+      }
+      return false;
     }
 
     // ================= SEQUENCE STUDIO TOOLS =================

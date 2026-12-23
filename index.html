@@ -1895,7 +1895,7 @@
       const siblingIds = Array.isArray(sourceMeta.siblingIds) && sourceMeta.siblingIds.length > 0
         ? sourceMeta.siblingIds
         : [targetPlaylistId];
-      const appendTargetId = siblingIds[siblingIds.length - 1] || targetPlaylistId;
+      const titleFilter = (sourceMeta.titleFilter || "").toLowerCase().trim();
 
       const progressModal = document.getElementById("progressModal");
       const progressFill = document.getElementById("progressBarFill");
@@ -1941,22 +1941,29 @@
 
       try {
         const existingVideoIds = new Set();
+        const siblingLists = [];
+
         for (const sibId of siblingIds) {
           if (isMergeCancelled) break;
+          const sibEntry = { id: sibId, items: [] };
           let token = "";
           do {
             if (isMergeCancelled) break;
-            let url = `https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&playlistId=${sibId}&maxResults=50`;
+            let url = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails&playlistId=${sibId}&maxResults=50`;
             if (token) url += `&pageToken=${token}`;
             const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
             if (await handleSyncApiError(res)) return;
 
             const data = await res.json();
             (data.items || []).forEach(item => {
-              if (item.contentDetails?.videoId) existingVideoIds.add(item.contentDetails.videoId);
+              const vId = item.contentDetails?.videoId || item.snippet?.resourceId?.videoId || null;
+              if (vId) existingVideoIds.add(vId);
+              const ts = isUnavailableVideo(item) ? null : getSafeTimestamp(item);
+              sibEntry.items.push({ id: vId, publishedAt: ts });
             });
             token = data.nextPageToken;
           } while (token);
+          siblingLists.push(sibEntry);
         }
 
         if (isMergeCancelled) {
@@ -1980,6 +1987,7 @@
             const data = await res.json();
             for (const item of (data.items || [])) {
               if (isUnavailableVideo(item)) continue;
+              if (titleFilter && !(item.snippet?.title || "").toLowerCase().includes(titleFilter)) continue;
               const vId = item.contentDetails?.videoId || item.snippet?.resourceId?.videoId;
               if (!vId) continue;
               sourceVideos.push({ id: vId, publishedAt: getSafeTimestamp(item) });
@@ -2003,11 +2011,24 @@
           return;
         }
 
+        // Auto-detect whether this playlist is sorted Oldest-first or Newest-first
+        const validExistingTs = siblingLists
+          .flatMap(s => s.items)
+          .map(i => i.publishedAt)
+          .filter(ts => ts !== null);
+        let ascPairs = 0;
+        let descPairs = 0;
+        for (let i = 1; i < validExistingTs.length; i++) {
+          if (validExistingTs[i] > validExistingTs[i - 1]) ascPairs++;
+          else if (validExistingTs[i] < validExistingTs[i - 1]) descPairs++;
+        }
+        const isNewestFirst = descPairs > ascPairs;
+
         finalNewVideos.sort((a, b) => {
           if (a.publishedAt === null && b.publishedAt === null) return 0;
           if (a.publishedAt === null) return 1;
           if (b.publishedAt === null) return -1;
-          return a.publishedAt - b.publishedAt;
+          return isNewestFirst ? b.publishedAt - a.publishedAt : a.publishedAt - b.publishedAt;
         });
 
         const sub = getSubscriptionData();
@@ -2022,23 +2043,72 @@
         }
 
         const estCost = finalNewVideos.length * 50;
-        const partNote = siblingIds.length > 1 ? ` (appending to Part ${siblingIds.length})` : "";
-        const confirmSync = confirm(`Found ${totalFound} new video(s)${partNote}! Appending ${finalNewVideos.length} uses ~${estCost.toLocaleString()} API quota units (instead of regenerating from scratch).${capNote}\n\nProceed?`);
+        const orderLabel = isNewestFirst ? "Newest to Oldest" : "Oldest to Newest";
+        const filterNote = titleFilter ? ` matching "${titleFilter}"` : "";
+        const confirmSync = confirm(`Found ${totalFound} missing/new video(s)${filterNote}! Inserting ${finalNewVideos.length} in exact chronological order (${orderLabel}) uses ~${estCost.toLocaleString()} API quota units (instead of regenerating from scratch).${capNote}\n\nProceed?`);
         if (!confirmSync) {
           setStatus("Delta Sync cancelled.", false);
           return;
         }
 
-        progressTitle.innerText = "Appending New Episodes...";
+        progressTitle.innerText = "Inserting Episodes in Order...";
         let inserted = 0;
+        let failed = 0;
         let hitQuotaLimit = false;
         const total = finalNewVideos.length;
 
         for (const item of finalNewVideos) {
           if (isMergeCancelled) break;
+
+          // Pick matching part for multi-part playlists
+          let targetSibling = siblingLists[siblingLists.length - 1];
+          if (siblingLists.length > 1 && item.publishedAt !== null) {
+            for (const sib of siblingLists) {
+              let lastValidTs = null;
+              for (let i = sib.items.length - 1; i >= 0; i--) {
+                if (sib.items[i].publishedAt !== null) {
+                  lastValidTs = sib.items[i].publishedAt;
+                  break;
+                }
+              }
+              if (lastValidTs !== null) {
+                const fitsHere = isNewestFirst
+                  ? item.publishedAt >= lastValidTs
+                  : item.publishedAt <= lastValidTs;
+                if (fitsHere) {
+                  targetSibling = sib;
+                  break;
+                }
+              }
+            }
+          }
+
+          // Calculate exact 0-based chronological slot inside the target playlist
+          let insertPos = null;
+          if (item.publishedAt !== null) {
+            const idx = targetSibling.items.findIndex(existing =>
+              existing.publishedAt !== null && (
+                isNewestFirst
+                  ? existing.publishedAt < item.publishedAt
+                  : existing.publishedAt > item.publishedAt
+              )
+            );
+            if (idx !== -1) insertPos = idx;
+          }
+
           try {
-            const ok = await insertVideoToPlaylist(appendTargetId, item.id);
-            if (ok) inserted++;
+            const ok = await insertVideoToPlaylist(targetSibling.id, item.id, insertPos);
+            if (ok) {
+              inserted++;
+              const insertedRecord = { id: item.id, publishedAt: item.publishedAt };
+              if (insertPos !== null) {
+                targetSibling.items.splice(insertPos, 0, insertedRecord);
+              } else {
+                targetSibling.items.push(insertedRecord);
+              }
+            } else {
+              failed++;
+            }
           } catch (err) {
             if (err.message === "QUOTA_EXCEEDED") {
               hitQuotaLimit = true;
@@ -2046,24 +2116,26 @@
             }
             throw err;
           }
-          const pct = Math.round((inserted / total) * 100);
+
+          const pct = Math.round(((inserted + failed) / total) * 100);
           progressFill.style.width = `${pct}%`;
-          progressSubtitle.innerText = `Appending new video (${pct}%)...`;
+          progressSubtitle.innerText = `Inserting episode in chronological order (${pct}%)...`;
           progressCount.innerText = `${inserted} of ${total} new videos added`;
         }
 
         if (inserted > 0) {
-          recordCreationUsage(inserted);
+          recordCreationUsage(inserted, 0);
         }
 
+        const failNote = failed > 0 ? ` (${failed} skipped by YouTube)` : "";
         setStatus(
           hitQuotaLimit
-            ? `⚠️ Daily YouTube API quota reached. Appended ${inserted} of ${total} new episodes before stopping.`
+            ? `⚠️ Daily YouTube API quota reached. Inserted ${inserted} of ${total} episodes before stopping.`
             : (isMergeCancelled
-              ? `Sync stopped early. Appended ${inserted} of ${total} new episodes.`
-              : `Sync complete! Added ${inserted} new episode(s) to your playlist.`),
+              ? `Sync stopped early. Inserted ${inserted} of ${total} episodes.`
+              : `Sync complete! Inserted ${inserted} episode(s) in chronological order${failNote}.`),
           false,
-          (hitQuotaLimit || isMergeCancelled) ? "warning" : "info"
+          (hitQuotaLimit || isMergeCancelled || failed > 0) ? "warning" : "info"
         );
         if (!hitQuotaLimit) await loadMyPlaylists(true);
       } catch (err) {

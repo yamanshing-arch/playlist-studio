@@ -1402,10 +1402,13 @@
     }
 
     function openPreviewSheet(id, title, subtitle, thumb, extraInfo, watchUrl) {
+      const cleanedExtra = (extraInfo || "")
+        .replace(/\n*\[PS-SRC:[^\]]+\]/g, "")
+        .trim();
       document.getElementById("previewTitle").innerText = title;
       document.getElementById("previewSubtitle").innerText = subtitle;
       document.getElementById("previewThumb").src = thumb;
-      document.getElementById("previewExtra").innerText = extraInfo || "No additional description available.";
+      document.getElementById("previewExtra").innerText = cleanedExtra || "No additional description available.";
       document.getElementById("previewWatchBtn").href = watchUrl;
 
       document.getElementById("previewSheetOverlay").classList.remove("hidden");

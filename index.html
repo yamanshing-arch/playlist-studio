@@ -2908,7 +2908,7 @@ let isSearchingCreator = false;
     }
 
     // ================= UNIFIED SORTING & AUTO-CHUNKING CREATION ENGINE =================
-   async function executeBatchMerge(selectedIds, newTitle, sortOrder, sourceType) {
+   async function executeBatchMerge(selectedIds, newTitle, sortOrder, sourceType, privacyStatus = "private") {
       const progressModal = document.getElementById("progressModal");
       const progressFill = document.getElementById("progressBarFill");
       const progressTitle = document.getElementById("progressModalTitle");

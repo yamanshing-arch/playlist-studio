@@ -3013,7 +3013,7 @@ let isSearchingCreator = false;
       const fullDesc = sanitize(lines.join("\n")) + footer;
       return fullDesc.length <= 5000 ? fullDesc : fullDesc.slice(0, 5000);
     }
-    
+
     // ================= UNIFIED SORTING & AUTO-CHUNKING CREATION ENGINE =================
    async function executeBatchMerge(selectedIds, newTitle, sortOrder, sourceType, privacyStatus = "private") {
       const progressModal = document.getElementById("progressModal");
@@ -3074,7 +3074,12 @@ let isSearchingCreator = false;
                 }
                 const vId = item.contentDetails?.videoId || item.snippet?.resourceId?.videoId;
                 if (!vId) continue;
-                videoObjects.push({ id: vId, publishedAt: getSafeTimestamp(item) });
+                videoObjects.push({
+                  id: vId,
+                  publishedAt: getSafeTimestamp(item),
+                  title: item.snippet?.title || "",
+                  creator: item.snippet?.videoOwnerChannelTitle || "Unknown Creator"
+                });
               }
               token = data.nextPageToken;
             } while (token);
@@ -3086,7 +3091,12 @@ let isSearchingCreator = false;
               skippedUnavailableCount++;
               return;
             }
-            videoObjects.push({ id: id, publishedAt: getSafeTimestamp(v) });
+            videoObjects.push({
+              id: id,
+              publishedAt: getSafeTimestamp(v),
+              title: v?.snippet?.title || "",
+              creator: v?.snippet?.videoOwnerChannelTitle || v?.snippet?.channelTitle || currentCreatorData?.snippet?.title || "Unknown Creator"
+            });
           });
         }
 

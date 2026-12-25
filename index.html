@@ -2907,6 +2907,113 @@ let isSearchingCreator = false;
       }
     }
 
+    function extractSeasonNumbers(title) {
+      const text = String(title || "");
+      const found = [];
+      const explicitMatches = text.matchAll(/\bseason\s*#?\s*(\d{1,2})\b/gi);
+      for (const m of explicitMatches) {
+        const n = parseInt(m[1], 10);
+        if (n >= 1 && n <= 99) found.push(n);
+      }
+      if (found.length === 0) {
+        const shortMatches = text.matchAll(/(?:^|[\s(\[\-|:/])s0?([1-9]|[1-2]\d)(?=(?:[\s)\]\-|:/.,!?]|ep?\b|e\d|$))/gi);
+        for (const m of shortMatches) {
+          const n = parseInt(m[1], 10);
+          if (n >= 1 && n <= 29) found.push(n);
+        }
+      }
+      return found;
+    }
+
+    function formatSeasonList(seasonSet) {
+      const nums = Array.from(seasonSet).sort((a, b) => a - b);
+      if (!nums.length) return "";
+      const ranges = [];
+      let start = nums[0];
+      let prev = nums[0];
+      for (let i = 1; i < nums.length; i++) {
+        if (nums[i] === prev + 1) {
+          prev = nums[i];
+        } else {
+          ranges.push(start === prev ? `${start}` : `${start}–${prev}`);
+          start = nums[i];
+          prev = nums[i];
+        }
+      }
+      ranges.push(start === prev ? `${start}` : `${start}–${prev}`);
+      const label = nums.length === 1 ? "Season" : "Seasons";
+      return `(${label} ${ranges.join(", ")})`;
+    }
+
+    function buildPlaylistDescription(videos, sortOrder, srcTag = "", partInfo = "") {
+      const sanitize = (str) => String(str || "").replace(/[<>]/g, "");
+      const sortLabels = {
+        oldest_first: "Oldest to Newest",
+        newest_first: "Newest to Oldest",
+        original: "Original Order"
+      };
+      const sortLabel = sortLabels[sortOrder] || "Chronological";
+
+      const creatorMap = new Map();
+      const validTimestamps = [];
+
+      videos.forEach(v => {
+        const name = (v.creator || "Unknown Creator").trim() || "Unknown Creator";
+        if (!creatorMap.has(name)) {
+          creatorMap.set(name, { name, count: 0, seasons: new Set() });
+        }
+        const entry = creatorMap.get(name);
+        entry.count++;
+        extractSeasonNumbers(v.title).forEach(s => entry.seasons.add(s));
+        if (Number.isFinite(v.publishedAt)) validTimestamps.push(v.publishedAt);
+      });
+
+      const creators = Array.from(creatorMap.values())
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+      let dateSpan = "";
+      if (validTimestamps.length > 0) {
+        const fmt = (ts) => new Date(ts).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+        const startStr = fmt(Math.min(...validTimestamps));
+        const endStr = fmt(Math.max(...validTimestamps));
+        dateSpan = startStr === endStr ? startStr : `${startStr} – ${endStr}`;
+      }
+
+      const summaryParts = [
+        `${videos.length.toLocaleString()} ${videos.length === 1 ? "video" : "videos"}`,
+        `${creators.length} ${creators.length === 1 ? "creator" : "creators"}`
+      ];
+      if (dateSpan) summaryParts.push(dateSpan);
+
+      const headerLine = partInfo
+        ? `Compiled with Playlist Studio • ${sortLabel} • ${partInfo}`
+        : `Compiled with Playlist Studio • ${sortLabel}`;
+      const prefix = `${headerLine}\n${summaryParts.join(" • ")}\n\nCreators Included:`;
+
+      const footer = srcTag ? `\n\n${srcTag}` : "";
+      const maxBodyLen = 4800 - footer.length;
+      const lines = [prefix];
+      let currentLen = prefix.length;
+
+      for (let i = 0; i < creators.length; i++) {
+        const c = creators[i];
+        const seasonNote = formatSeasonList(c.seasons);
+        const line = `• ${sanitize(c.name)} — ${c.count.toLocaleString()} ${c.count === 1 ? "video" : "videos"}${seasonNote ? " " + seasonNote : ""}`;
+        const overflowReserve = i < creators.length - 1 ? 35 : 0;
+
+        if (currentLen + 1 + line.length + overflowReserve > maxBodyLen) {
+          const left = creators.length - i;
+          lines.push(`• ...and ${left} more ${left === 1 ? "creator" : "creators"}`);
+          break;
+        }
+        lines.push(line);
+        currentLen += 1 + line.length;
+      }
+
+      const fullDesc = sanitize(lines.join("\n")) + footer;
+      return fullDesc.length <= 5000 ? fullDesc : fullDesc.slice(0, 5000);
+    }
+    
     // ================= UNIFIED SORTING & AUTO-CHUNKING CREATION ENGINE =================
    async function executeBatchMerge(selectedIds, newTitle, sortOrder, sourceType, privacyStatus = "private") {
       const progressModal = document.getElementById("progressModal");

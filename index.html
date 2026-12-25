@@ -1117,6 +1117,7 @@
         sessionText.className = "text-[11px] text-emerald-400 flex items-center gap-1.5 font-medium";
         sessionText.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Auto-Login Session Active`;
         sessionSub.innerText = "Your token is preserved across browser reloads.";
+        authBtn.className = "w-full bg-rose-950/40 hover:bg-rose-900 border border-rose-800/80 text-rose-300 text-xs py-2 rounded-lg font-semibold transition";
         authBtn.innerText = "Disconnect Account";
         authBtn.onclick = () => disconnectAccount(false);
       } else {
@@ -1125,6 +1126,7 @@
         sessionText.className = "text-[11px] text-amber-400 flex items-center gap-1.5 font-medium";
         sessionText.innerHTML = `<span>👀</span> Browsing as Guest`;
         sessionSub.innerText = "Connect your account to save playlists directly.";
+        authBtn.className = "w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs py-2.5 rounded-lg font-bold shadow transition";
         authBtn.innerText = "Connect YouTube Account";
         authBtn.onclick = () => { toggleDrawer(); handleAuth(); };
       }

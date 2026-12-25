@@ -1968,8 +1968,9 @@
       }
 
       const sortOrder = document.getElementById("librarySortOrder").value;
+      const privacyStatus = document.getElementById("libraryPrivacyStatus")?.value || "private";
 
-      const confirmAction = confirm(`Create "${title}" by combining ${selectedLibraryIds.size} playlist(s)?`);
+      const confirmAction = confirm(`Create "${title}" (${privacyStatus}) by combining ${selectedLibraryIds.size} playlist(s)?`);
       if (!confirmAction) return;
 
       const btn = document.getElementById("libraryCombineBtn");
@@ -1981,7 +1982,7 @@
       btn.classList.add("opacity-60", "cursor-not-allowed");
 
       try {
-        await executeBatchMerge([...selectedLibraryIds], title, sortOrder, "playlists");
+        await executeBatchMerge([...selectedLibraryIds], title, sortOrder, "playlists", privacyStatus);
         selectedLibraryIds.clear();
         document.getElementById("combinedTitleInput").value = "";
         await loadMyPlaylists(true);

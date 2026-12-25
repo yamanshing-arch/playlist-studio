@@ -3239,9 +3239,8 @@ let isSearchingCreator = false;
                       const filterSuffix = uploadFilterKeyword ? `:filter=${encodeURIComponent(uploadFilterKeyword)}` : "";
                       srcTag = `[PS-SRC:channel_uploads:${uploadsId}${filterSuffix}]`;
                     }
-                    return srcTag
-                      ? `Compiled with chronological sorting via Playlist Studio.\n\n${srcTag}`
-                      : "Compiled with chronological sorting via Playlist Studio.";
+                    const partInfo = chunk.partNum > 0 ? `Part ${chunk.partNum} of ${chunks.length}` : "";
+                    return buildPlaylistDescription(chunk.videos, sortOrder, srcTag, partInfo);
                   })()
                 },
                status: { privacyStatus: ["private", "unlisted", "public"].includes(privacyStatus) ? privacyStatus : "private" } 

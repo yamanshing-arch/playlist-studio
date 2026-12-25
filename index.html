@@ -1404,15 +1404,31 @@
       document.getElementById("quotaGuideModal").classList.add("hidden");
     }
 
-    function openPreviewSheet(id, title, subtitle, thumb, extraInfo, watchUrl) {
+    let activePreviewItem = null;
+    let isExportingTracklist = false;
+
+    function openPreviewSheet(id, title, subtitle, thumb, extraInfo, watchUrl, itemType = "video") {
       const cleanedExtra = (extraInfo || "")
         .replace(/\n*\[PS-SRC:[^\]]+\]/g, "")
         .trim();
+      activePreviewItem = { id, title, itemType };
+
       document.getElementById("previewTitle").innerText = title;
       document.getElementById("previewSubtitle").innerText = subtitle;
       document.getElementById("previewThumb").src = thumb;
       document.getElementById("previewExtra").innerText = cleanedExtra || "No additional description available.";
       document.getElementById("previewWatchBtn").href = watchUrl;
+
+      const exportBtn = document.getElementById("previewExportBtn");
+      if (exportBtn) {
+        exportBtn.disabled = false;
+        exportBtn.innerHTML = `<span>📄</span> Export Tracklist (.txt)`;
+        if (itemType === "playlist") {
+          exportBtn.classList.remove("hidden");
+        } else {
+          exportBtn.classList.add("hidden");
+        }
+      }
 
       document.getElementById("previewSheetOverlay").classList.remove("hidden");
       document.getElementById("previewSheet").classList.remove("translate-y-full");
@@ -1421,6 +1437,102 @@
     function closePreviewSheet() {
       document.getElementById("previewSheetOverlay").classList.add("hidden");
       document.getElementById("previewSheet").classList.add("translate-y-full");
+    }
+
+    async function exportPreviewTracklist() {
+      if (isExportingTracklist || !activePreviewItem || activePreviewItem.itemType !== "playlist") return;
+
+      const exportBtn = document.getElementById("previewExportBtn");
+      const { id, title } = activePreviewItem;
+      const authHeader = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+
+      isExportingTracklist = true;
+      if (exportBtn) {
+        exportBtn.disabled = true;
+        exportBtn.innerHTML = `<span>⏳</span> Reading playlist...`;
+      }
+      setStatus(`Exporting tracklist for "${title}"...`, true);
+
+      try {
+        const rows = [];
+        let pageToken = "";
+
+        do {
+          let url = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails&playlistId=${encodeURIComponent(id)}&maxResults=50`;
+          if (pageToken) url += `&pageToken=${pageToken}`;
+
+          const res = await fetch(withGuestKey(url), { headers: authHeader });
+          if (res.status === 401 && accessToken) {
+            disconnectAccount(true);
+            return;
+          }
+          if (res.status === 403) {
+            const errData = await res.json().catch(() => ({}));
+            const reason = errData.error?.errors?.[0]?.reason || "quotaExceeded";
+            const msg = reason === "quotaExceeded"
+              ? "⚠️ Daily YouTube API quota reached while exporting tracklist."
+              : `⚠️ Cannot export playlist: ${errData.error?.message || reason}`;
+            setStatus(msg, false, "warning");
+            return;
+          }
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error?.message || `HTTP ${res.status}`);
+          }
+
+          const data = await res.json();
+          (data.items || []).forEach(item => {
+            const vId = item.contentDetails?.videoId || item.snippet?.resourceId?.videoId || "";
+            const vTitle = item.snippet?.title || "Untitled Video";
+            const owner = item.snippet?.videoOwnerChannelTitle || "Unknown Creator";
+            const rawDate = item.contentDetails?.videoPublishedAt || item.snippet?.publishedAt || "";
+            const dateStr = rawDate ? new Date(rawDate).toISOString().slice(0, 10) : "Unknown Date";
+            rows.push({ index: rows.length + 1, dateStr, owner, vTitle, vId });
+          });
+
+          if (exportBtn) {
+            exportBtn.innerHTML = `<span>⏳</span> Exporting (${rows.length} videos)...`;
+          }
+          pageToken = data.nextPageToken || "";
+        } while (pageToken);
+
+        const header = [
+          `Playlist: ${title}`,
+          `URL: https://www.youtube.com/playlist?list=${id}`,
+          `Exported: ${new Date().toISOString().slice(0, 10)}`,
+          `Total Videos: ${rows.length}`,
+          "==================================================",
+          ""
+        ];
+
+        const body = rows.map(r =>
+          `${r.index}. [${r.dateStr}] ${r.owner} — ${r.vTitle}` +
+          (r.vId ? `\n   https://www.youtube.com/watch?v=${r.vId}` : "")
+        );
+
+        const content = header.concat(body).join("\n");
+        const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+        const blobUrl = URL.createObjectURL(blob);
+        const safeName = (title || "playlist").replace(/[^a-z0-9\-_ ]/gi, "").trim().slice(0, 60) || "playlist";
+
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = `${safeName}_tracklist.txt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+
+        setStatus(`Exported ${rows.length} videos from "${title}".`, false);
+      } catch (err) {
+        setStatus(`Tracklist export failed: ${err.message}`, false, "error");
+      } finally {
+        isExportingTracklist = false;
+        if (exportBtn) {
+          exportBtn.disabled = false;
+          exportBtn.innerHTML = `<span>📄</span> Export Tracklist (.txt)`;
+        }
+      }
     }
 
     function setStatus(msg, isLoading = false, type = "info") {

@@ -1010,10 +1010,6 @@
       if (customInput && localStorage.getItem("custom_yt_client_id")) {
         customInput.value = localStorage.getItem("custom_yt_client_id");
       }
-      const customQuotaSelect = document.getElementById("customQuotaPoolSelect");
-      if (customQuotaSelect && localStorage.getItem("custom_yt_quota_pool")) {
-        customQuotaSelect.value = localStorage.getItem("custom_yt_quota_pool");
-      }
 
       initSubscriptionState();
       updateQuotaMonitorUI();

@@ -699,21 +699,27 @@
 
             <input id="creatorNewPlaylistTitle" type="text" placeholder="e.g. SMii7Y Custom Series" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-purple-500" />
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
+            <div class="grid grid-cols-2 gap-2 text-xs pt-1">
               <div>
-                <label class="text-[11px] text-slate-400 block mb-1 font-medium">Order by Release Date</label>
+                <label class="text-[11px] text-slate-400 block mb-1 font-medium">Sort Order</label>
                 <select id="creatorSortOrder" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-purple-500">
-                  <option value="oldest_first">📅 Release Date (Oldest to Newest)</option>
-                  <option value="newest_first">⚡ Release Date (Newest to Oldest)</option>
-                  <option value="original">📂 Original / Selection Order</option>
+                  <option value="oldest_first">📅 Oldest to Newest</option>
+                  <option value="newest_first">⚡ Newest to Oldest</option>
+                  <option value="original">📂 Original Order</option>
                 </select>
               </div>
-              <div class="flex items-end">
-                <button id="creatorCreateBtn" onclick="saveCreatorSelectionToPlaylist()" class="w-full bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap active:scale-95 transition">
-                  Create Playlist
-                </button>
+              <div>
+                <label class="text-[11px] text-slate-400 block mb-1 font-medium">Privacy</label>
+                <select id="creatorPrivacyStatus" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-purple-500">
+                  <option value="private">🔒 Private</option>
+                  <option value="unlisted">🔗 Unlisted</option>
+                  <option value="public">🌐 Public</option>
+                </select>
               </div>
             </div>
+            <button id="creatorCreateBtn" onclick="saveCreatorSelectionToPlaylist()" class="w-full bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 rounded-lg text-xs font-bold whitespace-nowrap active:scale-95 transition">
+              Create Playlist
+            </button>
           </div>
         </div>
       </div>

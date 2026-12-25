@@ -2882,6 +2882,7 @@ let isSearchingCreator = false;
       }
 
       const sortOrder = document.getElementById("creatorSortOrder").value;
+      const privacyStatus = document.getElementById("creatorPrivacyStatus")?.value || "private";
 
       const btn = document.getElementById("creatorCreateBtn");
       const originalText = btn.innerText;
@@ -2892,7 +2893,7 @@ let isSearchingCreator = false;
       btn.classList.add("opacity-60", "cursor-not-allowed");
 
       try {
-        await executeBatchMerge([...selectedCreatorItemIds], title, sortOrder, creatorMode);
+        await executeBatchMerge([...selectedCreatorItemIds], title, sortOrder, creatorMode, privacyStatus);
         selectedCreatorItemIds.clear();
         updateCreatorSelectedBadge();
         document.getElementById("creatorNewPlaylistTitle").value = "";

@@ -1885,7 +1885,7 @@
     function showPlaylistDetail(id) {
       const pl = libraryPlaylists.find(p => p.id === id);
       if (!pl) return;
-      openPreviewSheet(pl.id, pl.title, `${pl.count} videos in playlist`, pl.thumb, pl.description, `https://www.youtube.com/playlist?list=${pl.id}`);
+      openPreviewSheet(pl.id, pl.title, `${pl.count} videos in playlist`, pl.thumb, pl.description, `https://www.youtube.com/playlist?list=${pl.id}`, "playlist");
     }
 
     function toggleLibrarySelection(id) {

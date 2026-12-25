@@ -3127,7 +3127,7 @@ let isSearchingCreator = false;
                       : "Compiled with chronological sorting via Playlist Studio.";
                   })()
                 },
-                status: { privacyStatus: "private" }
+               status: { privacyStatus: ["private", "unlisted", "public"].includes(privacyStatus) ? privacyStatus : "private" } 
               })
             });
             if (createRes.status === 401) {

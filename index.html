@@ -2781,7 +2781,8 @@ let isSearchingCreator = false;
           `${currentCreatorData?.snippet?.title || "Creator"} • ${pl.contentDetails?.itemCount || 0} videos`,
           pl.snippet?.thumbnails?.medium?.url || pl.snippet?.thumbnails?.default?.url || "",
           pl.snippet?.description || "No description provided.",
-          `https://www.youtube.com/playlist?list=${pl.id}`
+          `https://www.youtube.com/playlist?list=${pl.id}`,
+          "playlist"
         );
       } else {
         const vid = creatorVideos.find(v => (v.snippet?.resourceId?.videoId === id || v.contentDetails?.videoId === id || v.id === id));
@@ -2795,7 +2796,8 @@ let isSearchingCreator = false;
           `${currentCreatorData?.snippet?.title || "Creator"} • ${dateStr}`,
           vid.snippet?.thumbnails?.medium?.url || vid.snippet?.thumbnails?.default?.url || "",
           vid.snippet?.description || "No description provided.",
-          `https://www.youtube.com/watch?v=${vId}`
+          `https://www.youtube.com/watch?v=${vId}`,
+          "video"
         );
       }
     }

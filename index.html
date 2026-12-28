@@ -3391,7 +3391,7 @@ let isSearchingCreator = false;
       }
     }
 
-   async function insertVideoToPlaylist(playlistId, videoId, position = null, maxRetries = 3) {
+   async function insertVideoToPlaylist(playlistId, videoId, position = null, maxRetries = 5) {
       let delayMs = 600;
       const snippet = {
         playlistId: playlistId,

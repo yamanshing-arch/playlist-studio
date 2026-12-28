@@ -2398,6 +2398,7 @@ let isSearchingCreator = false;
             headers: authHeader
           });
           if (await handleApiError(chRes)) return;
+          recordQuotaUnits(100);
 
           const chData = await chRes.json();
           if (!chData.items || chData.items.length === 0) {

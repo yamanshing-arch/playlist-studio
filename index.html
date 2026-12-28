@@ -1614,16 +1614,25 @@
         document.getElementById("view-library").classList.remove("hidden");
         document.getElementById("nav-library").className = "w-full text-left px-3 py-2.5 rounded-lg text-xs font-bold bg-slate-800 text-purple-300 flex items-center gap-3";
         document.getElementById("screenTitle").innerText = "My Library";
-        if (!accessToken) loadMyPlaylists(true);
+        if (!accessToken) {
+          loadMyPlaylists(true);
+          if (!isActiveBuildRunning) setStatus("Guest Mode — connect YouTube to load your library.", false);
+        } else if (!isActiveBuildRunning) {
+          setStatus(`Loaded ${libraryPlaylists.length} playlists from your library.`, false);
+        }
       } else if (view === "search") {
         document.getElementById("view-search").classList.remove("hidden");
         document.getElementById("nav-search").className = "w-full text-left px-3 py-2.5 rounded-lg text-xs font-bold bg-slate-800 text-purple-300 flex items-center gap-3";
         document.getElementById("screenTitle").innerText = "Creator Explorer";
+        if (!isActiveBuildRunning) {
+          setStatus(currentCreatorData ? `Exploring ${currentCreatorData.snippet?.title || "creator"}.` : "Ready to search any creator, @handle, or URL.", false);
+        }
       } else if (view === "plans") {
         document.getElementById("view-plans").classList.remove("hidden");
         document.getElementById("nav-plans").className = "w-full text-left px-3 py-2.5 rounded-lg text-xs font-bold bg-slate-800 text-amber-300 flex items-center justify-between";
         document.getElementById("screenTitle").innerText = "Plans & Quota";
         updateQuotaMonitorUI();
+        if (!isActiveBuildRunning) setStatus("Plans & Quota Monitor.", false);
       }
     }
 

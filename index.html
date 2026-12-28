@@ -1260,7 +1260,7 @@
       }
     }
 
-    function recordCreationUsage(videosAdded, playlistsCreated = 1) {
+   function recordCreationUsage(videosAdded, playlistsCreated = 1) {
       const today = getQuotaDateKey();
       const cur = getDailyCreationUsage();
       const safePlaylists = Math.max(0, Number(playlistsCreated) || 0);
@@ -1268,6 +1268,18 @@
       localStorage.setItem(`ps_usage_${today}`, JSON.stringify({
         count: cur.count + safePlaylists,
         units: cur.units + unitsUsed
+      }));
+      updateQuotaMonitorUI();
+    }
+
+    function recordQuotaUnits(units) {
+      const safeUnits = Math.max(0, Number(units) || 0);
+      if (!safeUnits) return;
+      const today = getQuotaDateKey();
+      const cur = getDailyCreationUsage();
+      localStorage.setItem(`ps_usage_${today}`, JSON.stringify({
+        count: cur.count,
+        units: cur.units + safeUnits
       }));
       updateQuotaMonitorUI();
     }

@@ -2936,23 +2936,9 @@ let isSearchingCreator = false;
     }
 
     function formatSeasonList(seasonSet) {
-      const nums = Array.from(seasonSet).sort((a, b) => a - b);
-      if (!nums.length) return "";
-      const ranges = [];
-      let start = nums[0];
-      let prev = nums[0];
-      for (let i = 1; i < nums.length; i++) {
-        if (nums[i] === prev + 1) {
-          prev = nums[i];
-        } else {
-          ranges.push(start === prev ? `${start}` : `${start}–${prev}`);
-          start = nums[i];
-          prev = nums[i];
-        }
-      }
-      ranges.push(start === prev ? `${start}` : `${start}–${prev}`);
-      const label = nums.length === 1 ? "Season" : "Seasons";
-      return `(${label} ${ranges.join(", ")})`;
+      const count = seasonSet.size;
+      if (!count) return "";
+      return count === 1 ? "(1 Season)" : `(${count} seasons)`;
     }
 
     function buildPlaylistDescription(videos, sortOrder, srcTag = "", partInfo = "") {
@@ -2970,12 +2956,30 @@ let isSearchingCreator = false;
       videos.forEach(v => {
         const name = (v.creator || "Unknown Creator").trim() || "Unknown Creator";
         if (!creatorMap.has(name)) {
-          creatorMap.set(name, { name, count: 0, seasons: new Set() });
+          creatorMap.set(name, { name, count: 0, seasons: new Set(), earliestSeason2Ts: Infinity, unlabeledTimestamps: [] });
         }
         const entry = creatorMap.get(name);
         entry.count++;
-        extractSeasonNumbers(v.title).forEach(s => entry.seasons.add(s));
+        const detectedSeasons = extractSeasonNumbers(v.title);
+        if (detectedSeasons.length > 0) {
+          detectedSeasons.forEach(s => {
+            entry.seasons.add(s);
+            if (s === 2 && Number.isFinite(v.publishedAt) && v.publishedAt < entry.earliestSeason2Ts) {
+              entry.earliestSeason2Ts = v.publishedAt;
+            }
+          });
+        } else if (Number.isFinite(v.publishedAt)) {
+          entry.unlabeledTimestamps.push(v.publishedAt);
+        }
         if (Number.isFinite(v.publishedAt)) validTimestamps.push(v.publishedAt);
+      });
+
+      // Infer unlabeled Season 1 when a creator has Season 2 videos plus earlier unlabeled episodes
+      creatorMap.forEach(entry => {
+        if (entry.seasons.has(2) && !entry.seasons.has(1) && Number.isFinite(entry.earliestSeason2Ts)) {
+          const earlierUnlabeled = entry.unlabeledTimestamps.filter(ts => ts < entry.earliestSeason2Ts).length;
+          if (earlierUnlabeled >= 2) entry.seasons.add(1);
+        }
       });
 
       const creators = Array.from(creatorMap.values())

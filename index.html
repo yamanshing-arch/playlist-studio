@@ -1272,18 +1272,6 @@
       updateQuotaMonitorUI();
     }
 
-    function recordQuotaUnits(units) {
-      const safeUnits = Math.max(0, Number(units) || 0);
-      if (!safeUnits) return;
-      const today = getQuotaDateKey();
-      const cur = getDailyCreationUsage();
-      localStorage.setItem(`ps_usage_${today}`, JSON.stringify({
-        count: cur.count,
-        units: cur.units + safeUnits
-      }));
-      updateQuotaMonitorUI();
-    }
-
     function getActiveQuotaPool() {
       return localStorage.getItem("custom_yt_client_id") ? 10000 : studioQuotaPool;
     }
@@ -2398,7 +2386,6 @@ let isSearchingCreator = false;
             headers: authHeader
           });
           if (await handleApiError(chRes)) return;
-          recordQuotaUnits(100);
 
           const chData = await chRes.json();
           if (!chData.items || chData.items.length === 0) {

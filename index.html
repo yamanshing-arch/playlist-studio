@@ -3525,6 +3525,14 @@ let isSearchingCreator = false;
       updateCreatorSelectedBadge();
       alert(`Stripped ${removed} item(s) matching "${term}".`);
     }
+    // ================= PWA SERVICE WORKER REGISTRATION =================
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch((err) => {
+          console.warn("Service worker registration failed:", err);
+        });
+      });
+    }
   </script>
 </body>
 </html>

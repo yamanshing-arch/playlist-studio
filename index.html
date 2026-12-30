@@ -1674,13 +1674,54 @@
       });
     }
 
-    function handleAuth() {
-      if (!window.google) {
-        document.getElementById("authGateStatus").innerText = "Google client library loading...";
+    let gsiLoadPromise = null;
+    let isAuthLoading = false;
+
+    function loadGoogleIdentity() {
+      if (window.google?.accounts?.oauth2) return Promise.resolve();
+      if (!gsiLoadPromise) {
+        gsiLoadPromise = new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://accounts.google.com/gsi/client";
+          script.async = true;
+          script.onload = () => resolve();
+          script.onerror = () => {
+            gsiLoadPromise = null;
+            reject(new Error("Failed to load Google Identity Services."));
+          };
+          document.head.appendChild(script);
+        });
+      }
+      return gsiLoadPromise;
+    }
+
+    async function handleAuth() {
+      // If already loaded, trigger OAuth popup synchronously (avoids popup blockers)
+      if (window.google?.accounts?.oauth2) {
+        if (!tokenClient) initTokenClient();
+        tokenClient.requestAccessToken();
         return;
       }
-      if (!tokenClient) initTokenClient();
-      tokenClient.requestAccessToken();
+
+      if (isAuthLoading) return;
+      isAuthLoading = true;
+      const statusEl = document.getElementById("authGateStatus");
+
+      try {
+        if (statusEl) statusEl.innerText = "Loading Google Sign-In...";
+        setStatus("Loading Google Sign-In...", true);
+        await loadGoogleIdentity();
+        if (statusEl) statusEl.innerText = "Secure authorization via Google Identity";
+        setStatus("Opening Google Sign-In...", false);
+        if (!tokenClient) initTokenClient();
+        tokenClient.requestAccessToken();
+      } catch (err) {
+        const msg = "Could not load Google Sign-In. Check your connection and try again.";
+        if (statusEl) statusEl.innerText = msg;
+        setStatus(msg, false, "error");
+      } finally {
+        isAuthLoading = false;
+      }
     }
 
     function disconnectAccount(showAlert = true) {

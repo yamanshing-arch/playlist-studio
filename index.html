@@ -237,7 +237,7 @@
 
   <!-- ================= ITEM PREVIEW BOTTOM SHEET ================= -->
   <div id="previewSheetOverlay" class="fixed inset-0 bg-black/70 z-50 hidden backdrop-blur-sm transition-opacity" onclick="closePreviewSheet()"></div>
-  <div id="previewSheet" class="fixed bottom-0 inset-x-0 bg-slate-900 border-t border-slate-800 rounded-t-2xl z-50 p-4 max-h-[85vh] overflow-y-auto transform translate-y-full transition-transform duration-300 max-w-lg mx-auto shadow-2xl space-y-4">
+  <div id="previewSheet" aria-hidden="true" inert class="fixed bottom-0 inset-x-0 bg-slate-900 border-t border-slate-800 rounded-t-2xl z-50 p-4 max-h-[85vh] overflow-y-auto transform translate-y-full transition-transform duration-300 max-w-lg mx-auto shadow-2xl space-y-4"></div>
     <div class="w-12 h-1.5 bg-slate-700 rounded-full mx-auto mb-2 cursor-pointer" onclick="closePreviewSheet()"></div>
     
     <div class="flex gap-3 items-start">

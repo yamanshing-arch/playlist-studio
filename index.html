@@ -1439,13 +1439,19 @@
         }
       }
 
+      const sheet = document.getElementById("previewSheet");
+      sheet.removeAttribute("inert");
+      sheet.setAttribute("aria-hidden", "false");
       document.getElementById("previewSheetOverlay").classList.remove("hidden");
-      document.getElementById("previewSheet").classList.remove("translate-y-full");
+      sheet.classList.remove("translate-y-full");
     }
 
     function closePreviewSheet() {
+      const sheet = document.getElementById("previewSheet");
       document.getElementById("previewSheetOverlay").classList.add("hidden");
-      document.getElementById("previewSheet").classList.add("translate-y-full");
+      sheet.classList.add("translate-y-full");
+      sheet.setAttribute("aria-hidden", "true");
+      sheet.setAttribute("inert", "");
     }
 
     async function exportPreviewTracklist() {

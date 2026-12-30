@@ -3386,7 +3386,7 @@ let isSearchingCreator = false;
           const link = document.createElement("a");
           link.href = `https://www.youtube.com/playlist?list=${pl.id}`;
           link.target = "_blank";
-          link.className = "w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-between shadow-md transition";
+          link.className = "w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-between shadow-md transition";
           link.innerHTML = `<span>▶ ${escapeHtml(pl.title)}</span><span class="text-[10px] opacity-80">${Number(pl.count || 0)} vids</span>`;
           linksContainer.appendChild(link);
         });

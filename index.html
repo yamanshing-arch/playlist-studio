@@ -692,7 +692,7 @@
           <!-- Safe Quota Estimator & Controls -->
           <div class="pt-3 border-t border-slate-800 space-y-2.5">
             <div class="flex justify-between items-center text-xs">
-              <label class="font-semibold text-purple-300">Name for This Collection</label>
+              <label for="creatorNewPlaylistTitle" class="font-semibold text-purple-300">Name for This Collection</label>
               <span id="creatorSelectedBadge" class="text-xs font-bold px-2 py-0.5 rounded-md bg-purple-950 text-purple-300 border border-purple-800/60">0 selected</span>
             </div>
 
@@ -705,7 +705,7 @@
 
             <div class="grid grid-cols-[1.45fr_1fr] gap-2 text-xs pt-1">
               <div>
-                <label class="text-[11px] text-slate-400 block mb-1 font-medium">Sort Order</label>
+                <label for="creatorSortOrder" class="text-[11px] text-slate-400 block mb-1 font-medium">Sort Order</label>
                 <select id="creatorSortOrder" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-purple-500">
                   <option value="oldest_first">📅 Oldest to Newest</option>
                   <option value="newest_first">⚡ Newest to Oldest</option>
@@ -713,7 +713,7 @@
                 </select>
               </div>
               <div>
-                <label class="text-[11px] text-slate-400 block mb-1 font-medium">Privacy</label>
+                <label for="creatorPrivacyStatus" class="text-[11px] text-slate-400 block mb-1 font-medium">Privacy</label>
                 <select id="creatorPrivacyStatus" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-purple-500">
                   <option value="private">🔒 Private</option>
                   <option value="unlisted">🔗 Unlisted</option>
@@ -721,7 +721,7 @@
                 </select>
               </div>
             </div>
-            <button id="creatorCreateBtn" onclick="saveCreatorSelectionToPlaylist()" class="w-full bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 rounded-lg text-xs font-bold whitespace-nowrap active:scale-95 transition">
+            <button id="creatorCreateBtn" onclick="saveCreatorSelectionToPlaylist()" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2.5 rounded-lg text-xs font-bold whitespace-nowrap active:scale-95 transition">
               Create Playlist
             </button>
           </div>
